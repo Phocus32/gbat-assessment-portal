@@ -15,6 +15,7 @@ const {
   findUserByUsername,
   createUser,
   getManyByIds,
+  deleteDocById,
   deleteUser,
   countQuizItems,
   recentDocs
@@ -31,9 +32,10 @@ const {
 const { classIdsOf } = require("../class-access");
 const { getSettings, saveSettings } = require("../settings");
 const { hashPassword } = require("../security");
-const { quizWindow } = require("../quiz-window");
+const { quizIsClosed, quizWindow } = require("../quiz-window");
 const { buildStudentTemplate } = require("../excel");
 const { importStudentsFromWorkbook, ExcelInputError } = require("../student-import");
+const { mapQuestion } = require("../question-bank");
 const {
   asyncHandler,
   publicUser,
@@ -51,6 +53,8 @@ const {
   settingsSchema,
   adminQuizUpdateSchema,
   classMembersSchema,
+  questionIdsSchema,
+  questionClearSchema,
   searchQuerySchema
 } = require("../validation");
 
@@ -96,14 +100,15 @@ router.post("/students/import", uploadExcel.single("file"), asyncHandler(async (
 }));
 
 router.get("/bootstrap", asyncHandler(async (req, res) => {
-  const [users, classes, logs, settings, submissions, quizzes, subjects] = await Promise.all([
+  const [users, classes, logs, settings, submissions, quizzes, subjects, questionRows] = await Promise.all([
     listAll("users"),
     listClasses(),
     recentDocs("activity_logs", 50),
     getSettings(),
     listAll("submissions"),
     listAll("quizzes"),
-    listSubjects()
+    listSubjects(),
+    listAll("questions")
   ]);
 
   const classMap = new Map(classes.map(cls => [Number(cls.id), cls.name]));
@@ -153,6 +158,12 @@ router.get("/bootstrap", asyncHandler(async (req, res) => {
       createdAt: cls.created_at
     })),
     subjects,
+    questions: questionRows
+      .sort((a, b) => Number(b.id) - Number(a.id))
+      .map(row => mapQuestion({
+        ...row,
+        creator_name: teacherNames.get(Number(row.created_by)) || null
+      }, classMap)),
     quizzes: liveQuizzes.map((quiz, index) => {
       const window = quizWindow(quiz);
       return {
@@ -187,7 +198,8 @@ router.get("/bootstrap", asyncHandler(async (req, res) => {
       classes: classes.length,
       average,
       openQuizzes,
-      pendingApproval
+      pendingApproval,
+      questions: questionRows.length
     }
   });
 }));
@@ -228,6 +240,33 @@ router.get("/search", asyncHandler(async (req, res) => {
     }));
 
   res.json({ query: input.q, users: matchedUsers, classes: matchedClasses });
+}));
+
+router.delete("/questions", asyncHandler(async (req, res) => {
+  const input = questionIdsSchema.parse(req.body);
+  const targets = await getManyByIds("questions", input.ids);
+  if (targets.length !== input.ids.length) {
+    return res.status(404).json({ error: "Question not found." });
+  }
+
+  for (const id of input.ids) await deleteDocById("questions", id);
+  await logActivity(
+    req.user,
+    `Deleted ${input.ids.length} question${input.ids.length === 1 ? "" : "s"} from all question banks`
+  );
+  return res.json({ ok: true, deleted: input.ids.length });
+}));
+
+router.delete("/questions/all", asyncHandler(async (req, res) => {
+  questionClearSchema.parse(req.body);
+
+  const questions = await listAll("questions");
+  for (const question of questions) await deleteDocById("questions", question.id);
+  await logActivity(
+    req.user,
+    `Cleared all ${questions.length} question${questions.length === 1 ? "" : "s"} from the question banks`
+  );
+  return res.json({ ok: true, deleted: questions.length });
 }));
 
 router.post("/classes", asyncHandler(async (req, res) => {
@@ -402,10 +441,23 @@ router.patch("/quizzes/:id", asyncHandler(async (req, res) => {
       id: quiz.id,
       title: quiz.title,
       approved: patch.approved === undefined ? quiz.approved !== false : patch.approved,
-      isOpen: patch.isOpen === undefined ? quiz.is_open === true || quiz.is_open === 1 : patch.isOpen,
+      isOpen: patch.is_open === undefined ? quiz.is_open === true || quiz.is_open === 1 : patch.is_open,
       allowPractice
     }
   });
+}));
+
+router.delete("/quizzes/:id", asyncHandler(async (req, res) => {
+  const quizId = idSchema.parse(req.params.id);
+  const quiz = await getDocById("quizzes", quizId);
+  if (!quiz || quiz.is_deleted) return res.status(404).json({ error: "Quiz not found." });
+  if (!quizIsClosed(quiz)) {
+    return res.status(409).json({ error: "Close the quiz or wait for its end time before deleting it." });
+  }
+
+  await updateDocById("quizzes", quizId, { is_deleted: true, is_open: false });
+  await logActivity(req.user, `Deleted closed quiz "${quiz.title}"`);
+  return res.json({ ok: true, deleted: true });
 }));
 
 router.post("/users", asyncHandler(async (req, res) => {

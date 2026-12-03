@@ -193,12 +193,19 @@ const questionIdsSchema = z.object({
   ids: z
     .array(z.coerce.number().int().positive())
     .min(1, "Select at least one question.")
-    .max(200, "Too many questions selected.")
+    .max(1000, "Select no more than 1000 questions at once.")
     .refine(ids => new Set(ids).size === ids.length, "Duplicate questions are not allowed.")
 });
 
 const questionMoveSchema = questionIdsSchema.extend({
   classId: z.coerce.number().int().positive("Choose a class.")
+});
+
+const questionClearSchema = z.object({
+  confirmation: z
+    .string()
+    .trim()
+    .refine(value => value === "CLEAR", "Type CLEAR to confirm clearing the question bank.")
 });
 
 const leaderboardPeriodSchema = z.enum(["week", "last-week", "all"]).default("week");
@@ -386,6 +393,7 @@ module.exports = {
   classMembersSchema,
   questionIdsSchema,
   questionMoveSchema,
+  questionClearSchema,
   leaderboardPeriodSchema,
   gameAnswerSchema,
   gameFinishSchema,

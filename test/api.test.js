@@ -41,6 +41,7 @@ let generalSubjectId;
 let mathsSubjectId;
 let scienceSubjectId;
 let secondClassId;
+let clearedBankSubmissionId; // saved for the admin clear-all test
 
 async function clearQuery(query) {
   const snapshot = await query.get();
@@ -669,6 +670,17 @@ test("secured portal end-to-end API flow", async t => {
     assert.equal(cleared.body.startAt, null);
     assert.equal(cleared.body.endAt, null);
 
+    const openDelete = await teacherAgent
+      .delete(`/api/teacher/quizzes/${scheduledId}`)
+      .set(CSRF);
+    assert.equal(openDelete.status, 409);
+
+    const closed = await teacherAgent
+      .patch(`/api/teacher/quizzes/${scheduledId}`)
+      .set(CSRF)
+      .send({ isOpen: false });
+    assert.equal(closed.status, 200);
+
     const archived = await teacherAgent
       .delete(`/api/teacher/quizzes/${scheduledId}`)
       .set(CSRF);
@@ -1082,7 +1094,19 @@ test("secured portal end-to-end API flow", async t => {
     assert.match(response.body.error, /Cannot delete/);
   });
 
-  await t.test("archiving a quiz preserves submissions but hides it", async () => {
+  await t.test("only a closed quiz can be deleted, and submissions are preserved", async () => {
+    const openDelete = await teacherAgent
+      .delete(`/api/teacher/quizzes/${quizId}`)
+      .set(CSRF);
+    assert.equal(openDelete.status, 409);
+    assert.match(openDelete.body.error, /Close the quiz|end time/);
+
+    const closed = await teacherAgent
+      .patch(`/api/teacher/quizzes/${quizId}`)
+      .set(CSRF)
+      .send({ isOpen: false });
+    assert.equal(closed.status, 200);
+
     const archived = await teacherAgent
       .delete(`/api/teacher/quizzes/${quizId}`)
       .set(CSRF);
@@ -1090,6 +1114,8 @@ test("secured portal end-to-end API flow", async t => {
 
     const dashboard = await studentAgent.get("/api/student/dashboard");
     assert.equal(dashboard.body.quizzes.length, 0);
+    assert.ok(dashboard.body.submissions.some(row =>
+      Number(row.quizId) === Number(quizId) && row.quizTitle === "Numbers Check"));
 
     const results = await teacherAgent.get(`/api/teacher/quizzes/${quizId}/results`);
     assert.equal(results.status, 404);
@@ -2034,6 +2060,17 @@ test("secured portal end-to-end API flow", async t => {
     assert.equal(submitted.status, 201);
     const submissionId = submitted.body.submissionId;
 
+    const openDelete = await teacherAgent
+      .delete(`/api/teacher/quizzes/${deleteQuizId}`)
+      .set(CSRF);
+    assert.equal(openDelete.status, 409);
+
+    const closed = await teacherAgent
+      .patch(`/api/teacher/quizzes/${deleteQuizId}`)
+      .set(CSRF)
+      .send({ isOpen: false });
+    assert.equal(closed.status, 200);
+
     const deleted = await teacherAgent
       .delete(`/api/teacher/quizzes/${deleteQuizId}`)
       .set(CSRF);
@@ -2054,6 +2091,79 @@ test("secured portal end-to-end API flow", async t => {
 
     const results = await teacherAgent.get(`/api/teacher/quizzes/${deleteQuizId}/results`);
     assert.equal(results.status, 404);
+  });
+
+  await t.test("admins can delete closed quizzes while preserving student results", async () => {
+    const created = await teacherAgent
+      .post("/api/teacher/questions")
+      .set(CSRF)
+      .send({
+        questionText: "What is 12 plus 5?",
+        classId,
+        subjectId: mathsSubjectId,
+        options: ["15", "16", "17", "18"],
+        correctIndex: 2,
+        solution: "Add 12 and 5 to get 17."
+      });
+    assert.equal(created.status, 201);
+
+    const quiz = await teacherAgent
+      .post("/api/teacher/quizzes")
+      .set(CSRF)
+      .send({
+        title: "Admin Deletion Check",
+        classId,
+        subjectId: mathsSubjectId,
+        minutes: 10,
+        questionIds: [created.body.question.id]
+      });
+    assert.equal(quiz.status, 201);
+    const quizId = quiz.body.quiz.id;
+    const itemsBefore = await countQuizItems(quizId);
+
+    const started = await studentAgent
+      .post(`/api/student/quizzes/${quizId}/start`)
+      .set(CSRF)
+      .send({ mode: "Exam" });
+    assert.equal(started.status, 200);
+    const answered = await studentAgent
+      .post(`/api/student/attempts/${started.body.attemptId}/answer`)
+      .set(CSRF)
+      .send({ position: 0, chosenIndex: 2 });
+    assert.equal(answered.status, 200);
+    const submitted = await studentAgent
+      .post(`/api/student/attempts/${started.body.attemptId}/submit`)
+      .set(CSRF)
+      .send({});
+    assert.equal(submitted.status, 201);
+
+    const openDelete = await adminAgent
+      .delete(`/api/admin/quizzes/${quizId}`)
+      .set(CSRF);
+    assert.equal(openDelete.status, 409);
+
+    const closed = await adminAgent
+      .patch(`/api/admin/quizzes/${quizId}`)
+      .set(CSRF)
+      .send({ isOpen: false });
+    assert.equal(closed.status, 200);
+
+    const deleted = await adminAgent
+      .delete(`/api/admin/quizzes/${quizId}`)
+      .set(CSRF);
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(deleted.body, { ok: true, deleted: true });
+    assert.equal(await countQuizItems(quizId), itemsBefore);
+
+    const submission = await studentAgent.get(`/api/submissions/${submitted.body.submissionId}`);
+    assert.equal(submission.status, 200);
+    assert.equal(submission.body.submission.quizTitle, "Admin Deletion Check");
+    assert.equal(submission.body.submission.questions[0].text, "What is 12 plus 5?");
+
+    const dashboard = await studentAgent.get("/api/student/dashboard");
+    assert.ok(dashboard.body.submissions.some(row =>
+      Number(row.id) === Number(submitted.body.submissionId)
+      && row.quizTitle === "Admin Deletion Check"));
   });
 
   await t.test("learning materials are class-scoped and soft-deleted", async () => {
@@ -2906,5 +3016,189 @@ test("secured portal end-to-end API flow", async t => {
       config.googleApiKey = originalKey;
       setFetchImpl();
     }
+  });
+
+  await t.test("teachers can clear their whole bank without changing quizzes or saved results", async () => {
+    const created = await teacherAgent
+      .post("/api/teacher/questions")
+      .set(CSRF)
+      .send({
+        questionText: "What is 70 plus 5?",
+        classId,
+        subjectId: mathsSubjectId,
+        options: ["73", "74", "75", "76"],
+        correctIndex: 2,
+        solution: "Add 70 and 5 to get 75."
+      });
+    assert.equal(created.status, 201);
+    const questionId = created.body.question.id;
+
+    const other = await teacher2Agent
+      .post("/api/teacher/questions")
+      .set(CSRF)
+      .send({
+        questionText: "What is 30 plus 9?",
+        classId: secondClassId,
+        subjectId: mathsSubjectId,
+        options: ["37", "38", "39", "40"],
+        correctIndex: 2,
+        solution: "Add 30 and 9 to get 39."
+      });
+    assert.equal(other.status, 201);
+    const otherQuestionId = other.body.question.id;
+
+    const quiz = await teacherAgent
+      .post("/api/teacher/quizzes")
+      .set(CSRF)
+      .send({
+        title: "Clear Bank Result Check",
+        classId,
+        subjectId: mathsSubjectId,
+        minutes: 10,
+        questionIds: [questionId]
+      });
+    assert.equal(quiz.status, 201);
+    const quizId = quiz.body.quiz.id;
+    const itemsBefore = await countQuizItems(quizId);
+    assert.equal(itemsBefore, 1);
+
+    const started = await studentAgent
+      .post(`/api/student/quizzes/${quizId}/start`)
+      .set(CSRF)
+      .send({ mode: "Exam" });
+    assert.equal(started.status, 200);
+    const answered = await studentAgent
+      .post(`/api/student/attempts/${started.body.attemptId}/answer`)
+      .set(CSRF)
+      .send({ position: 0, chosenIndex: 2 });
+    assert.equal(answered.status, 200);
+    const submitted = await studentAgent
+      .post(`/api/student/attempts/${started.body.attemptId}/submit`)
+      .set(CSRF)
+      .send({});
+    assert.equal(submitted.status, 201);
+    clearedBankSubmissionId = submitted.body.submissionId;
+
+    const before = await studentAgent.get(`/api/submissions/${clearedBankSubmissionId}`);
+    assert.equal(before.status, 200);
+    assert.equal(before.body.submission.questions[0].text, "What is 70 plus 5?");
+
+    const missingConfirmation = await teacherAgent
+      .delete("/api/teacher/questions/all")
+      .set(CSRF)
+      .send({});
+    assert.equal(missingConfirmation.status, 400);
+
+    const wrongConfirmation = await teacherAgent
+      .delete("/api/teacher/questions/all")
+      .set(CSRF)
+      .send({ confirmation: "DELETE" });
+    assert.equal(wrongConfirmation.status, 400);
+    assert.ok(await getDocById("questions", questionId));
+
+    const cleared = await teacherAgent
+      .delete("/api/teacher/questions/all")
+      .set(CSRF)
+      .send({ confirmation: "CLEAR" });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.body.ok, true);
+    assert.ok(cleared.body.deleted >= 1);
+
+    const me = await teacherAgent.get("/api/auth/me");
+    const remainingOwned = await listWhere("questions", "created_by", me.body.user.id);
+    assert.equal(remainingOwned.length, 0);
+    assert.ok(await getDocById("questions", otherQuestionId));
+    assert.equal(await countQuizItems(quizId), itemsBefore);
+
+    const after = await studentAgent.get(`/api/submissions/${clearedBankSubmissionId}`);
+    assert.equal(after.status, 200);
+    assert.equal(after.body.submission.quizId, quizId);
+    assert.equal(after.body.submission.questions[0].text, "What is 70 plus 5?");
+    assert.equal(after.body.submission.questions[0].solution, "Add 70 and 5 to get 75.");
+
+    const dashboard = await studentAgent.get("/api/student/dashboard");
+    assert.equal(dashboard.status, 200);
+    assert.ok(dashboard.body.submissions.some(row => Number(row.id) === Number(clearedBankSubmissionId)));
+  });
+
+  await t.test("admins can bulk delete and clear every question bank without changing saved results", async () => {
+    const createQuestion = async (questionText, options, correctIndex, solution) => {
+      const response = await teacher2Agent
+        .post("/api/teacher/questions")
+        .set(CSRF)
+        .send({
+          questionText,
+          classId: secondClassId,
+          subjectId: mathsSubjectId,
+          options,
+          correctIndex,
+          solution
+        });
+      assert.equal(response.status, 201);
+      return response.body.question.id;
+    };
+
+    const first = await createQuestion(
+      "What is 6 times 7?",
+      ["40", "41", "42", "43"],
+      2,
+      "Six groups of seven make 42."
+    );
+    const second = await createQuestion(
+      "What is 8 times 9?",
+      ["70", "71", "72", "73"],
+      2,
+      "Eight groups of nine make 72."
+    );
+
+    const denied = await teacherAgent
+      .delete("/api/admin/questions")
+      .set(CSRF)
+      .send({ ids: [first] });
+    assert.equal(denied.status, 403);
+
+    const missing = await adminAgent
+      .delete("/api/admin/questions")
+      .set(CSRF)
+      .send({ ids: [first, 999999] });
+    assert.equal(missing.status, 404);
+    assert.ok(await getDocById("questions", first));
+
+    const bulk = await adminAgent
+      .delete("/api/admin/questions")
+      .set(CSRF)
+      .send({ ids: [first] });
+    assert.equal(bulk.status, 200);
+    assert.deepEqual(bulk.body, { ok: true, deleted: 1 });
+    assert.equal(await getDocById("questions", first), null);
+    assert.ok(await getDocById("questions", second));
+
+    const submissionBefore = await studentAgent.get(`/api/submissions/${clearedBankSubmissionId}`);
+    assert.equal(submissionBefore.status, 200);
+
+    const wrongConfirmation = await adminAgent
+      .delete("/api/admin/questions/all")
+      .set(CSRF)
+      .send({ confirmation: "CLEAR ALL" });
+    assert.equal(wrongConfirmation.status, 400);
+    assert.ok(await getDocById("questions", second));
+
+    const cleared = await adminAgent
+      .delete("/api/admin/questions/all")
+      .set(CSRF)
+      .send({ confirmation: "CLEAR" });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.body.ok, true);
+    assert.ok(cleared.body.deleted >= 1);
+    assert.equal(await getDocById("questions", second), null);
+
+    const bootstrap = await adminAgent.get("/api/admin/bootstrap");
+    assert.equal(bootstrap.status, 200);
+    assert.equal(bootstrap.body.questions.length, 0);
+
+    const submissionAfter = await studentAgent.get(`/api/submissions/${clearedBankSubmissionId}`);
+    assert.equal(submissionAfter.status, 200);
+    assert.equal(submissionAfter.body.submission.questions[0].text, "What is 70 plus 5?");
+    assert.equal(submissionAfter.body.submission.score, submissionBefore.body.submission.score);
   });
 });

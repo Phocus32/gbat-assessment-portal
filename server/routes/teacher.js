@@ -20,12 +20,13 @@ const { getSettings } = require("../settings");
 const { assertClassAllowed, allowedClassIds } = require("../class-access");
 const { subjectIdsOf, assertSubjectsAllowed, subjectMap } = require("../subjects");
 const { buildStudentTemplate } = require("../excel");
-const { assertQuizWindow, effectiveDeadline, quizWindow, readDate } = require("../quiz-window");
+const { assertQuizWindow, effectiveDeadline, quizIsClosed, quizWindow, readDate } = require("../quiz-window");
 const {
   QuestionImportError,
   buildQuestionTemplate,
   importQuestionsFromBuffer
 } = require("../question-import");
+const { mapQuestion } = require("../question-bank");
 const {
   asyncHandler,
   parseOptions,
@@ -35,6 +36,7 @@ const {
 } = require("../utils");
 const {
   idSchema,
+  questionClearSchema,
   questionCreateSchema,
   questionImportSchema,
   questionIdsSchema,
@@ -51,27 +53,6 @@ const uploadQuestions = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 }
 });
-
-function mapQuestion(row, classMap = new Map()) {
-  const classId = row.class_id === null || row.class_id === undefined
-    ? null
-    : Number(row.class_id);
-  return {
-    id: row.id,
-    text: row.question_text,
-    options: parseOptions(row.options),
-    correctIndex: Number(row.correct_index),
-    solution: row.solution,
-    subject: row.subject || "General",
-    subjectId: row.subject_id || null,
-    classId,
-    className: classId ? (classMap.get(classId) || null) : null,
-    diagramSvg: row.diagram_svg || null,
-    creatorId: row.created_by,
-    creatorName: row.creator_name || null,
-    createdAt: row.created_at
-  };
-}
 
 async function loadOwnedQuiz(quizId, teacherId) {
   const quiz = await getDocById("quizzes", quizId);
@@ -518,6 +499,18 @@ router.delete("/questions", asyncHandler(async (req, res) => {
   return res.json({ ok: true, deleted: input.ids.length });
 }));
 
+router.delete("/questions/all", asyncHandler(async (req, res) => {
+  questionClearSchema.parse(req.body);
+
+  const questions = await listWhere("questions", "created_by", req.user.id);
+  for (const question of questions) await deleteDocById("questions", question.id);
+  await logActivity(
+    req.user,
+    `Cleared all ${questions.length} question${questions.length === 1 ? "" : "s"} from their bank`
+  );
+  return res.json({ ok: true, deleted: questions.length });
+}));
+
 router.delete("/questions/:id", asyncHandler(async (req, res) => {
   const questionId = idSchema.parse(req.params.id);
   const { error } = await checkQuestionsMutable([questionId], req.user, "delete");
@@ -739,9 +732,12 @@ router.delete("/quizzes/:id", asyncHandler(async (req, res) => {
   const quizId = idSchema.parse(req.params.id);
   const quiz = await loadOwnedQuiz(quizId, req.user.id);
   if (!quiz) return res.status(404).json({ error: "Quiz not found." });
+  if (!quizIsClosed(quiz)) {
+    return res.status(409).json({ error: "Close the quiz or wait for its end time before deleting it." });
+  }
 
   await updateDocById("quizzes", quizId, { is_deleted: true, is_open: false });
-  await logActivity(req.user, `Deleted quiz "${quiz.title}"`);
+  await logActivity(req.user, `Deleted closed quiz "${quiz.title}"`);
   return res.json({ ok: true, deleted: true });
 }));
 

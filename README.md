@@ -50,6 +50,26 @@ npm run emulators
 - Teachers and students can submit complaints; admins see all complaints, can
   filter/search them, reply and close/reopen them.
 
+## Question banks
+
+- Teachers can select any number of their own bank questions and delete them at
+  once, or clear their whole bank from the question-bank screen.
+- Admins have a **Question banks** screen showing every teacher's questions.
+  They can bulk-delete selected questions or clear every bank.
+- Creating a quiz copies its questions into the quiz, so deleting or clearing
+  bank questions never changes published quizzes, attempts, submissions or
+  student results.
+
+## Deleting quizzes
+
+- Only a closed quiz can be deleted: staff must close it or its scheduled end
+  time must have passed. The server rejects attempts to delete a live quiz.
+- Teachers can delete their own closed quizzes; admins can delete any closed
+  quiz from the **Quizzes** governance screen.
+- Deletion archives the quiz and removes it from student lists, but keeps its
+  copied questions, attempts and submissions. Student result history and quiz
+  titles therefore remain intact.
+
 ## Brain Sprint
 
 - Students can play **Brain Sprint** at any time as practice. It uses procedural

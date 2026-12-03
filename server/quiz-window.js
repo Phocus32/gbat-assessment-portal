@@ -37,6 +37,15 @@ function quizWindow(quiz, now = new Date()) {
   return { startAt, endAt, state, available: state === "ready" };
 }
 
+/**
+ * A quiz is closed when staff closed it or its end time has passed. Pending
+ * approval is handled separately; it does not count as a closed quiz.
+ */
+function quizIsClosed(quiz, now = new Date()) {
+  const open = quiz && (quiz.is_open === true || quiz.is_open === 1);
+  return Boolean(quiz && (!open || quizWindow(quiz, now).state === "expired"));
+}
+
 /** Exam attempts must never run past a scheduled quiz end. */
 function effectiveDeadline(quiz, fallback) {
   const { endAt } = quizWindow(quiz);
@@ -51,6 +60,7 @@ function whenText(date) {
 module.exports = {
   assertQuizWindow,
   effectiveDeadline,
+  quizIsClosed,
   quizWindow,
   readDate,
   whenText

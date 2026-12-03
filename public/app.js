@@ -16,6 +16,7 @@ const NAV_ITEMS = {
   admin: [
     ["overview", "Overview"],
     ["subjects", "Subjects"],
+    ["questions", "Question banks"],
     ["classes", "Classes"],
     ["users", "Users"],
     ["leaderboard", "Leaderboard"],
@@ -180,7 +181,7 @@ function esc(value) {
   }[char]));
 }
 
-const LOGO_MARK = "/logo-mark.svg?v=35";
+const LOGO_MARK = "/logo-mark.svg?v=36";
 
 function brandMark() {
   return `<img class="brand-mark" src="${LOGO_MARK}" alt="" aria-hidden="true">`;
@@ -376,6 +377,16 @@ function scheduleText(quiz) {
   return quiz.startAt ? `From ${fmtDateTime(quiz.startAt)}` : `Until ${fmtDateTime(quiz.endAt)}`;
 }
 
+// Matches the server: a quiz can be deleted only after staff close it or its
+// scheduled end time has passed.
+function canDeleteQuiz(quiz) {
+  return Boolean(quiz && (!quiz.isOpen || quiz.windowState === "expired"));
+}
+
+function quizDeleteAttrs(quiz) {
+  return canDeleteQuiz(quiz) ? "" : "disabled title=\"Close the quiz before deleting it\"";
+}
+
 function toDatetimeLocal(value) {
   if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
@@ -443,6 +454,10 @@ function selectedQuestionIds() {
     .filter(id => Number.isInteger(id) && id > 0);
 }
 
+function questionBankPath() {
+  return state.user.role === "admin" ? "/admin/questions" : "/teacher/questions";
+}
+
 function updateQuestionSelectionUi() {
   const boxes = [...document.querySelectorAll("[data-question-select]")];
   if (!boxes.length) return;
@@ -489,7 +504,7 @@ function filteredBankQuestions() {
       return false;
     }
     if (term) {
-      const haystack = `${question.text} ${subjectOf(question)} ${questionClassName(question)}`.toLowerCase();
+      const haystack = `${question.text} ${subjectOf(question)} ${questionClassName(question)} ${question.creatorName || ""}`.toLowerCase();
       if (!haystack.includes(term)) return false;
     }
     return true;
@@ -1682,6 +1697,7 @@ function pageHead(eyebrow, title, subtitle, actions = "") {
 
 function renderAdminView() {
   if (state.view === "subjects") return renderAdminSubjects();
+  if (state.view === "questions") return renderQuestionBank();
   if (state.view === "classes") return renderAdminClasses();
   if (state.view === "leaderboard") return renderLeaderboard();
   if (state.view === "materials") return renderMaterials();
@@ -1704,6 +1720,7 @@ function renderAdminOverview() {
       ${statCard("Students", d.stats.students)}
       ${statCard("Teachers", d.stats.teachers)}
       ${statCard("Classes", d.stats.classes)}
+      ${statCard("Bank questions", d.stats.questions, "Across every class and teacher")}
       ${statCard("Portal average", `${d.stats.average}%`, "Across submitted attempts")}
       ${statCard("Open quizzes", d.stats.openQuizzes)}
       ${statCard("Pending approval", d.stats.pendingApproval, "Teacher quizzes awaiting review")}
@@ -1926,7 +1943,7 @@ function renderAdminQuizzes() {
                   <td class="schedule-cell">${esc(scheduleText(quiz))}</td>
                   <td>${quiz.approved ? badge("Approved", "ok") : badge("Pending", "warn")}</td>
                   <td>${quiz.allowPractice !== false ? badge("On", "brand") : badge("Off", "neutral")}</td>
-                  <td>${quiz.isOpen ? badge("Open", "ok") : badge("Closed", "neutral")}</td>
+                  <td>${canDeleteQuiz(quiz) ? badge("Closed", "neutral") : badge("Open", "ok")}</td>
                   <td>
                     <div class="row-actions">
                       ${quiz.approved
@@ -1934,12 +1951,14 @@ function renderAdminQuizzes() {
                         : `<button type="button" class="btn btn-sm btn-success" data-action="approve-quiz" data-id="${quiz.id}">Approve</button>`}
                       <button type="button" class="btn btn-sm btn-ghost" data-action="admin-toggle-quiz" data-id="${quiz.id}">${quiz.isOpen ? "Close" : "Open"}</button>
                       <button type="button" class="btn btn-sm btn-ghost" data-action="admin-toggle-practice" data-id="${quiz.id}">${quiz.allowPractice !== false ? "Disable practice" : "Enable practice"}</button>
+                      <button type="button" class="btn btn-sm btn-danger" data-action="admin-delete-quiz" data-id="${quiz.id}" ${quizDeleteAttrs(quiz)}>Delete</button>
                     </div>
                   </td>
                 </tr>`).join("")}
             </tbody>
           </table>
         </div>` : emptyState("No quizzes yet", "Teacher-created quizzes will appear here for review.")}
+      <p class="form-note mt-1">Only closed quizzes can be deleted. Deleting hides the quiz from students but keeps its submissions and results.</p>
     </section>`;
 }
 
@@ -2098,7 +2117,7 @@ function renderAdminSettings() {
 /* Teacher */
 
 function renderTeacherView() {
-  if (state.view === "questions") return renderTeacherQuestions();
+  if (state.view === "questions") return renderQuestionBank();
   if (state.view === "quizzes") return renderTeacherQuizzes();
   if (state.view === "students") return renderTeacherStudents();
   if (state.view === "leaderboard") return renderLeaderboard();
@@ -2199,11 +2218,13 @@ function renderTeacherOverview() {
     </div>`;
 }
 
-function renderTeacherQuestions() {
+function renderQuestionBank() {
   const d = state.data;
+  const adminView = state.user.role === "admin";
   const filters = state.questionFilters;
   const questions = filteredBankQuestions();
   const groups = groupQuestionsByClassAndSubject(questions);
+  const totalQuestions = (d.questions || []).length;
   const classOptions = d.classes.map(cls =>
     `<option value="${cls.id}" ${String(filters.classId) === String(cls.id) ? "selected" : ""}>${esc(cls.name)}</option>`
   ).join("");
@@ -2212,16 +2233,26 @@ function renderTeacherQuestions() {
   ).join("");
 
   return `
-    ${pageHead("Question bank", "Questions",
-      "Each class has its own bank, grouped by subject. Published quizzes keep their own copies.",
-      questions.length ? `
+    ${pageHead(adminView ? "Question banks" : "Question bank", "Questions",
+      adminView
+        ? "Every class and teacher bank in one place. Clearing bank questions never changes published quizzes or student results."
+        : "Each class has its own bank, grouped by subject. Published quizzes keep their own copies.",
+      totalQuestions ? `
         <button type="button" class="btn btn-sm btn-ghost" data-action="toggle-question-selection">Select all</button>
-        <button type="button" class="btn btn-sm" data-action="move-selected-questions" disabled>
-          Move to class (<span data-question-selected-count>0</span>)
-        </button>
+        ${adminView ? "" : `
+          <button type="button" class="btn btn-sm" data-action="move-selected-questions" disabled>
+            Move to class (<span data-question-selected-count>0</span>)
+          </button>`}
         <button type="button" class="btn btn-sm btn-danger" data-action="delete-selected-questions" disabled>
           Delete selected <span data-question-selected-count>0</span>
+        </button>
+        <button type="button" class="btn btn-sm btn-danger" data-action="clear-question-bank">
+          ${adminView ? "Clear all banks" : "Clear bank"}
         </button>` : "")}
+    ${adminView ? `
+      <div class="notice warn">
+        Administrator view: deleting or clearing questions only removes bank entries. Quizzes already created, attempts and student results keep their own copies.
+      </div>` : ""}
     <section class="panel">
       <div class="panel-head">
         <h2 class="panel-title">Find questions</h2>
@@ -2247,6 +2278,7 @@ function renderTeacherQuestions() {
         </form>
       </div>
     </section>
+    ${adminView ? "" : `
     <section class="panel mt-1">
       <div class="panel-head">
         <h2 class="panel-title">Bulk upload questions</h2>
@@ -2348,7 +2380,7 @@ function renderTeacherQuestions() {
           <div><button type="submit" class="btn btn-primary">Add question</button></div>
         </form>
       </div>
-    </section>
+    </section>`}
     <section class="panel mt-1">
       <div class="panel-head">
         <h2 class="panel-title">${esc(questions.length)} question${questions.length === 1 ? "" : "s"} in ${esc(groups.length)} class group${groups.length === 1 ? "" : "s"}</h2>
@@ -2374,7 +2406,7 @@ function renderTeacherQuestions() {
                       </label>
                       <div>
                         <h3>${esc(question.text)}</h3>
-                        <span class="cell-sub">Added ${esc(fmtDate(question.createdAt))}</span>
+                        <span class="cell-sub">Added ${esc(fmtDate(question.createdAt))}${question.creatorName ? ` · ${esc(question.creatorName)}` : ""}</span>
                       </div>
                     </div>
                     <button type="button" class="btn btn-sm btn-danger" data-action="delete-question" data-id="${question.id}">Delete</button>
@@ -2391,7 +2423,11 @@ function renderTeacherQuestions() {
             </section>`).join("")}
         </section>`).join("") : emptyState(
           d.questions.length ? "No matching questions" : "No questions yet",
-          d.questions.length ? "Try another class, subject or search term." : "Add a question above to start building your bank."
+          d.questions.length
+            ? "Try another class, subject or search term."
+            : adminView
+              ? "Teachers have not added any questions yet."
+              : "Add a question above to start building your bank."
         )}
     </section>`;
 }
@@ -2521,7 +2557,7 @@ function renderTeacherQuizzes() {
                   <td>${quiz.shuffleQuestions ? badge("Shuffled", "brand") : badge("Fixed", "neutral")}</td>
                   <td>${quiz.allowPractice !== false ? badge("On", "brand") : badge("Off", "neutral")}</td>
                   <td>${quiz.approved ? badge("Approved", "ok") : badge("Pending", "warn")}</td>
-                  <td>${quiz.isOpen ? badge("Open", "ok") : badge("Closed", "neutral")}</td>
+                  <td>${canDeleteQuiz(quiz) ? badge("Closed", "neutral") : badge("Open", "ok")}</td>
                   <td class="nowrap">${esc(fmtDate(quiz.createdAt))}</td>
                   <td>
                     <div class="row-actions">
@@ -2530,13 +2566,14 @@ function renderTeacherQuizzes() {
                       <button type="button" class="btn btn-sm btn-ghost" data-action="toggle-shuffle" data-id="${quiz.id}">${quiz.shuffleQuestions ? "Fixed order" : "Shuffle"}</button>
                       <button type="button" class="btn btn-sm btn-ghost" data-action="toggle-practice" data-id="${quiz.id}">${quiz.allowPractice !== false ? "Disable practice" : "Enable practice"}</button>
                       <button type="button" class="btn btn-sm btn-ghost" data-action="edit-schedule" data-id="${quiz.id}">Schedule</button>
-                      <button type="button" class="btn btn-sm btn-danger" data-action="delete-quiz" data-id="${quiz.id}">Delete</button>
+                      <button type="button" class="btn btn-sm btn-danger" data-action="delete-quiz" data-id="${quiz.id}" ${quizDeleteAttrs(quiz)}>Delete</button>
                     </div>
                   </td>
                 </tr>`).join("")}
             </tbody>
           </table>
         </div>` : emptyState("No quizzes yet", "Create a quiz from the form above.")}
+      <p class="form-note mt-1">Only closed quizzes can be deleted. Deleting hides the quiz from students but keeps its submissions and results.</p>
     </section>`;
 }
 
@@ -5751,6 +5788,40 @@ function openMoveStudent(studentId) {
     </div>`);
 }
 
+function openClearQuestionBankDialog() {
+  const adminView = state.user.role === "admin";
+  const total = (state.data.questions || []).length;
+  if (!total) {
+    toast("There are no question-bank entries to clear.", "error");
+    return;
+  }
+
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h2 id="modal-title">Clear ${adminView ? "all question banks" : "your question bank"}?</h2>
+        <p>${esc(total)} question${total === 1 ? "" : "s"} will be permanently removed.</p>
+      </div>
+      <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">
+      <form class="form" data-form="clear-question-bank">
+        <div class="notice warn">
+          This only clears bank entries. Quizzes already created keep their own copies, and past attempts, submissions and student results are not changed.
+        </div>
+        <div class="field">
+          <label for="clear-bank-confirmation">Type CLEAR to confirm</label>
+          <input id="clear-bank-confirmation" name="confirmation" type="text" autocomplete="off" autocapitalize="characters" required placeholder="CLEAR">
+        </div>
+        <p class="form-error" data-form-error role="alert"></p>
+        <div class="modal-actions modal-actions-flat">
+          <button type="button" class="btn" data-action="close-modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">Clear ${adminView ? "all banks" : "bank"}</button>
+        </div>
+      </form>
+    </div>`);
+}
+
 function openMoveQuestionsDialog(ids) {
   if (!ids.length) return;
   openModal(`
@@ -6095,6 +6166,19 @@ async function runAction(button) {
       toast(`Practice ${allowPractice ? "enabled" : "disabled"}.`, "success");
       return;
     }
+    case "admin-delete-quiz": {
+      const target = (d.quizzes || []).find(quiz => Number(quiz.id) === Number(id));
+      if (!target) return;
+      if (!canDeleteQuiz(target)) {
+        toast("Close the quiz before deleting it.", "error");
+        return;
+      }
+      if (!window.confirm(`Delete "${target.title}"? Students will no longer see it, but submissions and results are kept.`)) return;
+      await api(`/admin/quizzes/${id}`, { method: "DELETE" });
+      await refresh();
+      toast("Quiz deleted. Submissions and results are preserved.", "success");
+      return;
+    }
     case "delete-class": {
       const target = d.classes.find(cls => cls.id === id);
       if (!target) return;
@@ -6146,21 +6230,29 @@ async function runAction(button) {
       openMoveQuestionsDialog(ids);
       return;
     }
+    case "clear-question-bank":
+      openClearQuestionBankDialog();
+      return;
     case "delete-selected-questions": {
       const ids = selectedQuestionIds();
       if (!ids.length) return;
       const label = `${ids.length} question${ids.length === 1 ? "" : "s"}`;
-      if (!window.confirm(`Delete ${label} from your bank? Quizzes already created keep their own copy.`)) return;
-      await api("/teacher/questions", { method: "DELETE", body: { ids } });
+      const bank = state.user.role === "admin" ? "the question banks" : "your bank";
+      if (!window.confirm(`Delete ${label} from ${bank}? Quizzes already created keep their own copy.`)) return;
+      await api(questionBankPath(), { method: "DELETE", body: { ids } });
       await refresh();
-      toast(`${label} deleted.`, "success");
+      toast(`${label} deleted. Old results and quizzes were kept.`, "success");
       return;
     }
     case "delete-question": {
-      if (!window.confirm("Delete this question from your bank? Quizzes already created keep their own copy.")) return;
-      await api(`/teacher/questions/${id}`, { method: "DELETE" });
+      if (!window.confirm("Delete this question from the bank? Quizzes already created keep their own copy.")) return;
+      if (state.user.role === "admin") {
+        await api(questionBankPath(), { method: "DELETE", body: { ids: [id] } });
+      } else {
+        await api(`${questionBankPath()}/${id}`, { method: "DELETE" });
+      }
       await refresh();
-      toast("Question deleted.", "success");
+      toast("Question deleted. Old results and quizzes were kept.", "success");
       return;
     }
     case "toggle-quiz": {
@@ -6200,6 +6292,10 @@ async function runAction(button) {
     case "delete-quiz": {
       const target = d.quizzes.find(quiz => quiz.id === id);
       if (!target) return;
+      if (!canDeleteQuiz(target)) {
+        toast("Close the quiz before deleting it.", "error");
+        return;
+      }
       if (!window.confirm(`Delete "${target.title}"? Students will no longer see it, but submissions and results are kept.`)) return;
       await api(`/teacher/quizzes/${id}`, { method: "DELETE" });
       await refresh();
@@ -6716,6 +6812,25 @@ async function handleSubmit(form) {
       });
       await refresh();
       toast("Settings saved.", "success");
+    });
+    return;
+  }
+
+  if (formType === "clear-question-bank") {
+    await runForm(form, async () => {
+      const data = new FormData(form);
+      const confirmation = String(data.get("confirmation") || "").trim().toUpperCase();
+      if (confirmation !== "CLEAR") throw new Error("Type CLEAR to confirm.");
+      const result = await api(`${questionBankPath()}/all`, {
+        method: "DELETE",
+        body: { confirmation }
+      });
+      closeModal();
+      await refresh();
+      toast(
+        `${result.deleted} question${result.deleted === 1 ? "" : "s"} cleared. Quizzes and past results were kept.`,
+        "success"
+      );
     });
     return;
   }
