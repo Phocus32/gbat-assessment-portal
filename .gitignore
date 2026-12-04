@@ -16,3 +16,11 @@ firestore-debug.log
 ui-debug.log
 *-credentials.csv
 .vercel/
+
+# Android signing and Firebase configuration
+*.jks
+*.keystore
+android/app/google-services.json
+android/.idea/
+android/app/build/
+android/build/

@@ -13,6 +13,10 @@
     "import-students": "node scripts/import-students.js",
     "seed-portal": "node scripts/seed-portal.js",
     "storage:cors": "node scripts/configure-storage-cors.js",
+    "mobile:icons": "node scripts/generate-mobile-icons.js",
+    "mobile:bridge": "esbuild mobile-bridge/src/bridge.js --bundle --format=iife --target=es2019 --outfile=public/mobile-bridge.js",
+    "mobile:sync": "npm run mobile:bridge && cap sync android",
+    "mobile:open": "npm run mobile:sync && cap open android",
     "test": "firebase emulators:exec --only firestore --project gbat-test \"node --test test/*.test.js\"",
     "test:direct": "node --test test/*.test.js",
     "emulators": "firebase emulators:start --only firestore --project gbat-test"
@@ -21,7 +25,14 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/camera": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capgo/capacitor-native-biometric": "^9.0.0",
     "bcryptjs": "^3.0.3",
+    "capacitor-secure-storage-plugin": "^0.15.0",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
@@ -35,7 +46,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.0.0",
+    "esbuild": "^0.28.2",
     "firebase-tools": "^15.36.0",
-    "supertest": "^7.3.2"
+    "supertest": "^7.3.2",
+    "typescript": "^5.9.3"
   }
 }

@@ -77,6 +77,7 @@ async function resetDatabase() {
     "material_blobs",
     "materials",
     "meta",
+    "push_tokens",
     "questions",
     "quizzes",
     "settings",
@@ -176,6 +177,15 @@ test("secured portal end-to-end API flow", async t => {
     const asset = await request(app).get(`/app.js?v=${match[1]}`);
     assert.equal(asset.status, 200);
     assert.match(asset.headers["cache-control"], /immutable/);
+
+    assert.match(page.text, /rel="manifest" href="\/manifest\.webmanifest/);
+    assert.match(page.text, /src="\/mobile-bridge\.js\?v=/);
+    const manifest = await request(app).get("/manifest.webmanifest");
+    assert.equal(manifest.status, 200);
+    assert.equal(JSON.parse(manifest.text).name, "Learners Connect");
+    const bridge = await request(app).get("/mobile-bridge.js");
+    assert.equal(bridge.status, 200);
+    assert.match(bridge.text, /LearnersConnectMobile/);
   });
 
   await t.test("mutating requests require the CSRF header", async () => {
@@ -197,6 +207,45 @@ test("secured portal end-to-end API flow", async t => {
     assert.equal(me.status, 200);
     assert.equal(me.body.user.username, "admin.test");
     adminAgent = agent;
+  });
+
+  await t.test("mobile push tokens require auth and are stored once per device token", async () => {
+    const token = "fcm-token-1234567890-abcdef";
+    const anonymous = await request(app)
+      .post("/api/mobile/push-token")
+      .set(CSRF)
+      .send({ token });
+    assert.equal(anonymous.status, 401);
+
+    const invalid = await adminAgent
+      .post("/api/mobile/push-token")
+      .set(CSRF)
+      .send({ token: "short" });
+    assert.equal(invalid.status, 400);
+
+    const created = await adminAgent
+      .post("/api/mobile/push-token")
+      .set(CSRF)
+      .send({ token, deviceId: "device-1", platform: "android" });
+    assert.equal(created.status, 201);
+
+    const repeated = await adminAgent
+      .post("/api/mobile/push-token")
+      .set(CSRF)
+      .send({ token, deviceId: "device-2", platform: "android" });
+    assert.equal(repeated.status, 200);
+
+    const rows = await listWhere("push_tokens", "token", token);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].device_id, "device-2");
+    assert.equal(rows[0].active, true);
+
+    const removed = await adminAgent
+      .delete("/api/mobile/push-token")
+      .query({ token })
+      .set(CSRF);
+    assert.equal(removed.status, 200);
+    assert.equal((await listWhere("push_tokens", "token", token)).length, 0);
   });
 
   await t.test("unknown users receive a generic login failure", async () => {

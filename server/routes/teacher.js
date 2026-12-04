@@ -27,6 +27,7 @@ const {
   importQuestionsFromBuffer
 } = require("../question-import");
 const { mapQuestion } = require("../question-bank");
+const { sendPushToClass, sendPushToStudents } = require("../push");
 const {
   asyncHandler,
   parseOptions,
@@ -620,6 +621,13 @@ router.post("/quizzes", asyncHandler(async (req, res) => {
   );
 
   await logActivity(req.user, `Created quiz "${input.title}" for ${cls.name}`);
+  if (approved && quizWindow({ start_at: startAt, end_at: endAt }).available) {
+    await sendPushToClass(input.classId, {
+      title: "New quiz available",
+      body: `${input.title} is ready in ${cls.name}.`,
+      data: { type: "quiz", quizId }
+    });
+  }
   return res.status(201).json({
     quiz: {
       id: quizId,
@@ -837,6 +845,11 @@ router.post("/announcements", asyncHandler(async (req, res) => {
     created_at: new Date()
   });
   await logActivity(req.user, "Posted an announcement");
+  await sendPushToStudents({
+    title: "New school announcement",
+    body: `${req.user.name}: ${input.text.slice(0, 180)}`,
+    data: { type: "announcement" }
+  });
   return res.status(201).json({
     announcement: {
       id: announcementId,

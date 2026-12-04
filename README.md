@@ -50,6 +50,47 @@ npm run emulators
 - Teachers and students can submit complaints; admins see all complaints, can
   filter/search them, reply and close/reopen them.
 
+## Mobile app (Android first)
+
+Learners Connect ships an Android app with **Capacitor 9** while keeping the
+existing web app and API as the single source of truth. The native WebView opens
+the live site, so cookie sessions, CSRF/origin checks, quiz timers, materials and
+every role screen behave exactly as they do in the browser.
+
+Native additions:
+
+- Camera capture attaches a photo to the teacher/admin materials form.
+- Optional biometric unlock stores the sign-in in Android secure storage and
+  verifies with the device fingerprint/face before restoring the session.
+- Push notifications register an FCM token with `/api/mobile/push-token`.
+  New class announcements and newly published quizzes send a notification.
+- The installed PWA/WebView keeps a cached app shell for offline launch; private
+  quiz, result and API data are never cached by the service worker.
+
+Signing out clears the saved biometric sign-in, so it cannot silently sign the
+next person in; enable it again from the Unlock button after signing in. Android
+permissions for the camera, notifications and biometrics are declared in the
+generated project.
+
+```bash
+npm run mobile:sync   # build the bridge and copy it into the Android project
+npm run mobile:open   # sync, then open the project in Android Studio
+```
+
+Build a debug APK from the command line with Java 21 and the Android SDK:
+
+```bash
+cd android
+./gradlew assembleDebug
+# android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Push notifications on Android need Firebase Cloud Messaging enabled for an
+Android app in the existing Firebase project. Download `google-services.json`
+into `android/app/` locally and never commit it. The Gradle build detects the
+file automatically; without it the app still builds and runs, but FCM
+registration is skipped. See `HOSTING.md` for the production checklist.
+
 ## Question banks
 
 - Teachers can select any number of their own bank questions and delete them at
@@ -133,3 +174,7 @@ Short version:
 | `npm run seed-portal` | Add demo classes/quizzes/students if missing |
 | `npm run create-admin` | Create an additional admin interactively |
 | `npm run import-students -- students.csv` | Import students from CSV (optionally write credentials with `--out credentials.csv`) |
+| `npm run mobile:icons` | Regenerate the PWA icons in `public/` |
+| `npm run mobile:bridge` | Rebuild the native bridge bundle served at `/mobile-bridge.js` |
+| `npm run mobile:sync` | Build the bridge and copy the web shell into the Android project |
+| `npm run mobile:open` | Sync and open the Android project in Android Studio |

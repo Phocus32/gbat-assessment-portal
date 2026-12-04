@@ -160,6 +160,7 @@ Firestore collections:
 | `ai_guide_logs` | AI Guide prompts, replies and safety decisions for staff review |
 | `game_sessions`, `game_scores`, `game_active`, `game_daily` | Brain Sprint practice rounds and school board |
 | `word_sessions`, `word_scores`, `word_active`, `word_daily` | Word Quest practice rounds and school board |
+| `push_tokens` | FCM device tokens for native quiz and announcement notifications |
 | `announcements`, `activity_logs`, `settings` | Supporting data |
 | `usernames`, `class_names`, `meta` | Uniqueness locks and ID counters |
 
@@ -175,7 +176,28 @@ database; sign in or run the app occasionally to keep it active.
 
 ---
 
-## 5. Local development and tests
+## 5. Android app and push notifications
+
+The Android app is a Capacitor shell that loads the deployed web app. Deploy the
+web service first, then run `npm run mobile:sync` and build the APK/AAB.
+
+To enable push notifications:
+
+1. Open the Firebase console for the existing project and add an Android app with
+   package name `com.learnersconnect.app`.
+2. Download `google-services.json` into `android/app/`. Treat it as private
+   configuration and do not commit it.
+3. Enable Cloud Messaging in Firebase. The backend sends notifications with the
+   existing Firebase Admin service account; no extra key is needed on Vercel.
+4. Register a physical device (emulators usually lack Play Services) and sign in
+   once so the app can upload its FCM token to `push_tokens`.
+
+The app still works when FCM is not configured; only notification delivery is
+disabled. Build outputs, Gradle caches and signing keys must never be committed.
+
+---
+
+## 6. Local development and tests
 
 Install Java 21+ (the Firestore emulator is a Java jar), then:
 
@@ -210,7 +232,7 @@ Protect or delete any generated credentials file.
 
 ---
 
-## 6. Free-plan notes and limits
+## 7. Free-plan notes and limits
 
 - Vercel Hobby is for personal/non-commercial use. It includes HTTPS, custom
   domains and 100 deployments/day.
@@ -223,7 +245,7 @@ Protect or delete any generated credentials file.
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |

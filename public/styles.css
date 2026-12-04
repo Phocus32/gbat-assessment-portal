@@ -5364,3 +5364,46 @@ button.reward-badge:hover {
     font-size: 0.72rem;
   }
 }
+
+/* Native mobile bridge controls (Capacitor). Hidden on the web. */
+.lc-mobile-controls {
+  position: fixed;
+  left: 50%;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: row;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 12px 32px rgba(8, 32, 24, 0.22);
+  backdrop-filter: blur(12px);
+}
+
+.lc-mobile-controls button {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.62rem 0.85rem;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--brand, #14543e);
+  background: transparent;
+  cursor: pointer;
+}
+
+.lc-mobile-controls button:first-child {
+  background: var(--brand, #14543e);
+  color: #ffffff;
+}
+
+.lc-mobile-controls button:active {
+  transform: translateY(1px);
+}
+
+body.lc-native {
+  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}

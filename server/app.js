@@ -21,6 +21,7 @@ const gameRouter = require("./routes/game");
 const wordSearchRouter = require("./routes/word-search");
 const discussionRouter = require("./routes/discussion");
 const aiGuideRouter = require("./routes/ai-guide");
+const mobileRouter = require("./routes/mobile");
 const config = require("./config");
 const { authenticate, requireAnyRole, requireRole, requirePasswordChanged } = require("./security");
 
@@ -129,6 +130,7 @@ app.use("/api/word-search", authenticate, requirePasswordChanged, requireRole("s
 // staff-only checks are enforced inside each router.
 app.use("/api/discussion", authenticate, requirePasswordChanged, discussionRouter);
 app.use("/api/ai-guide", authenticate, requirePasswordChanged, aiGuideRouter);
+app.use("/api/mobile", authenticate, requirePasswordChanged, mobileRouter);
 
 app.get(["/", "/index.html"], (req, res) => {
   res.type("html")

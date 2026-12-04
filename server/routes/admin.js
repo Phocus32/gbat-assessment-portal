@@ -36,6 +36,7 @@ const { quizIsClosed, quizWindow } = require("../quiz-window");
 const { buildStudentTemplate } = require("../excel");
 const { importStudentsFromWorkbook, ExcelInputError } = require("../student-import");
 const { mapQuestion } = require("../question-bank");
+const { sendPushToClass } = require("../push");
 const {
   asyncHandler,
   publicUser,
@@ -431,6 +432,17 @@ router.patch("/quizzes/:id", asyncHandler(async (req, res) => {
 
   await updateDocById("quizzes", quizId, patch);
   for (const action of actions) await logActivity(req.user, action);
+
+  if (input.approved === true && quiz.approved === false) {
+    const updated = { ...quiz, ...patch };
+    if (updated.is_open && quizWindow(updated).available) {
+      await sendPushToClass(quiz.class_id, {
+        title: "New quiz available",
+        body: `${quiz.title} has been approved.`,
+        data: { type: "quiz", quizId }
+      });
+    }
+  }
 
   const allowPractice = patch.allow_practice === undefined
     ? quiz.allow_practice !== false
