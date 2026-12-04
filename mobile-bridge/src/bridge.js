@@ -84,7 +84,13 @@ async function verifyBiometric(auth = null) {
     });
     return { ok: true, auth: identity };
   } catch (error) {
-    return { ok: false, reason: error?.message || "Biometric verification failed." };
+    const message = error?.message || "";
+    const cancelled = /cancel/i.test(message);
+    return {
+      ok: false,
+      cancelled,
+      reason: cancelled ? "" : (message || "Biometric verification failed.")
+    };
   }
 }
 
@@ -249,7 +255,8 @@ function addMobileControls() {
 
   document.getElementById("lc-mobile-unlock").addEventListener("click", async () => {
     const result = await enableBiometric();
-    toast(result.ok ? "Biometric unlock enabled." : result.reason, result.ok ? "info" : "error");
+    if (result.ok) toast("Biometric unlock enabled.");
+    else if (!result.cancelled) toast(result.reason || "Biometric unlock could not be enabled.", "error");
   });
 
   document.getElementById("lc-mobile-signout").addEventListener("click", async () => {
