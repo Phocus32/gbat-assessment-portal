@@ -72,6 +72,21 @@ next person in; enable it again from the Unlock button after signing in. Android
 permissions for the camera, notifications and biometrics are declared in the
 generated project.
 
+### Install it as a web app
+
+People do not need an APK or an app store. The deployed site is an installable
+web app:
+
+- **Android Chrome**: tap **Install** in the on-page prompt, or use the browser
+  menu and choose **Install app**.
+- **Desktop Chrome/Edge**: click the install icon in the address bar, or use the
+  on-page **Install** button.
+- **iPhone/iPad Safari**: tap **Share**, then **Add to Home Screen**. iOS does not
+  expose an automatic install prompt, so the site shows the steps.
+
+The installed app opens full screen, keeps the cached app shell for offline
+launch, and never caches private quiz, result or API data.
+
 ```bash
 npm run mobile:sync   # build the bridge and copy it into the Android project
 npm run mobile:open   # sync, then open the project in Android Studio

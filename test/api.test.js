@@ -180,12 +180,26 @@ test("secured portal end-to-end API flow", async t => {
 
     assert.match(page.text, /rel="manifest" href="\/manifest\.webmanifest/);
     assert.match(page.text, /src="\/mobile-bridge\.js\?v=/);
+    assert.match(page.text, /src="\/pwa\.js\?v=/);
     const manifest = await request(app).get("/manifest.webmanifest");
     assert.equal(manifest.status, 200);
-    assert.equal(JSON.parse(manifest.text).name, "Learners Connect");
+    const manifestJson = JSON.parse(manifest.text);
+    assert.equal(manifestJson.name, "Learners Connect");
+    assert.equal(manifestJson.display, "standalone");
+    assert.equal(manifestJson.start_url, "/");
+    assert.equal(manifestJson.prefer_related_applications, false);
+    assert.ok(manifestJson.icons.length >= 2);
     const bridge = await request(app).get("/mobile-bridge.js");
     assert.equal(bridge.status, 200);
     assert.match(bridge.text, /LearnersConnectMobile/);
+    const pwa = await request(app).get("/pwa.js");
+    assert.equal(pwa.status, 200);
+    assert.match(pwa.text, /beforeinstallprompt/);
+    assert.match(pwa.text, /data-pwa-install/);
+    const worker = await request(app).get("/sw.js");
+    assert.equal(worker.status, 200);
+    assert.match(worker.text, /lc-shell-v/);
+    assert.match(worker.text, /\/pwa\.js\?v=/);
   });
 
   await t.test("mutating requests require the CSRF header", async () => {

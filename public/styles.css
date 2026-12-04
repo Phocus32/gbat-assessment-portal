@@ -5407,3 +5407,151 @@ button.reward-badge:hover {
 body.lc-native {
   padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
+
+/* Installable web app prompt (PWA). Shown only in browsers that support
+ * installing, or on iPhone/iPad where Add to Home Screen is manual. */
+.pwa-install-banner {
+  position: fixed;
+  left: 50%;
+  bottom: max(0.9rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: min(36rem, calc(100vw - 1.5rem));
+  padding: 0.7rem 0.75rem 0.7rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+  background: var(--brand, #14543e);
+  color: #f8faf7;
+  box-shadow: 0 18px 48px rgba(8, 32, 24, 0.32);
+}
+
+.pwa-install-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.pwa-install-copy strong {
+  font-size: 0.9rem;
+  letter-spacing: 0.01em;
+}
+
+.pwa-install-copy span {
+  font-size: 0.76rem;
+  color: rgba(248, 250, 247, 0.78);
+}
+
+.pwa-install-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.pwa-install-banner button {
+  appearance: none;
+  border: 0;
+  border-radius: 12px;
+  padding: 0.6rem 0.85rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.pwa-install-primary {
+  background: #f4d27a;
+  color: #14543e;
+}
+
+.pwa-install-primary:hover {
+  background: #f8df9b;
+}
+
+.pwa-install-dismiss {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8faf7;
+}
+
+.pwa-install-dismiss:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+body.has-pwa-banner .toasts {
+  bottom: 7.25rem;
+}
+
+.pwa-install-help {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(8, 32, 24, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.pwa-install-help-card {
+  width: min(26rem, 100%);
+  padding: 1.5rem;
+  border-radius: 20px;
+  color: var(--ink, #10241d);
+  background: var(--surface, #ffffff);
+  box-shadow: 0 24px 60px rgba(8, 32, 24, 0.35);
+}
+
+.pwa-install-help-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.pwa-install-help-card p {
+  margin: 0 0 0.9rem;
+  color: var(--muted, #4b6259);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.pwa-install-help-card ol {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 1.1rem;
+  padding-left: 1.2rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.pwa-install-help-card .btn {
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .pwa-install-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    padding: 0.85rem;
+    border-radius: 16px;
+  }
+
+  .pwa-install-copy span {
+    font-size: 0.74rem;
+  }
+
+  .pwa-install-actions {
+    margin-left: 0;
+  }
+
+  .pwa-install-banner button {
+    flex: 1;
+  }
+
+  body.has-pwa-banner .toasts {
+    bottom: 9.5rem;
+  }
+}
