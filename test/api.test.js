@@ -181,6 +181,7 @@ test("secured portal end-to-end API flow", async t => {
     assert.match(page.text, /rel="manifest" href="\/manifest\.webmanifest/);
     assert.match(page.text, /src="\/mobile-bridge\.js\?v=/);
     assert.match(page.text, /src="\/pwa\.js\?v=/);
+    assert.match(page.text, /rel="apple-touch-icon" href="\/apple-touch-icon\.png\?v=/);
     const manifest = await request(app).get("/manifest.webmanifest");
     assert.equal(manifest.status, 200);
     const manifestJson = JSON.parse(manifest.text);
@@ -189,6 +190,8 @@ test("secured portal end-to-end API flow", async t => {
     assert.equal(manifestJson.start_url, "/");
     assert.equal(manifestJson.prefer_related_applications, false);
     assert.ok(manifestJson.icons.length >= 2);
+    const touchIcon = await request(app).get("/apple-touch-icon.png");
+    assert.equal(touchIcon.status, 200);
     const bridge = await request(app).get("/mobile-bridge.js");
     assert.equal(bridge.status, 200);
     assert.match(bridge.text, /LearnersConnectMobile/);
