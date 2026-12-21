@@ -59,6 +59,7 @@ async function resetDatabase() {
     "activity_logs",
     "ai_guide_logs",
     "announcements",
+    "attendance",
     "attempts",
     "discussion_replies",
     "discussion_reports",
@@ -1340,7 +1341,10 @@ test("secured portal end-to-end API flow", async t => {
         maxAttempts: 3,
         requireApproval: false,
         showSolutions: true,
-        allowRetakes: true
+        allowRetakes: true,
+        atRiskDropPoints: 12,
+        atRiskMinAssessments: 2,
+        atRiskAttendancePercent: 80
       });
     assert.equal(updated.status, 200);
     assert.equal(updated.body.settings.passMark, 60);
@@ -1364,10 +1368,124 @@ test("secured portal end-to-end API flow", async t => {
         maxAttempts: 0,
         requireApproval: false,
         showSolutions: true,
-        allowRetakes: true
+        allowRetakes: true,
+        atRiskDropPoints: 10,
+        atRiskMinAssessments: 2,
+        atRiskAttendancePercent: 75
       });
   });
 
+
+  await t.test("early warning flags at-risk students and records attendance", async () => {
+    // Create an isolated class/teacher/students so existing tests are unaffected.
+    const cls = await adminAgent.post("/api/admin/classes").set(CSRF).send({ name: "AtRisk 1A" });
+    assert.equal(cls.status, 201);
+    const clsId = cls.body.class.id;
+
+    const tRes = await adminAgent.post("/api/admin/users").set(CSRF).send({
+      name: "Risk Teacher", username: "teacher.risk", role: "teacher", classIds: [clsId], subjectIds: [mathsSubjectId]
+    });
+    assert.equal(tRes.status, 201);
+    const { agent: riskTeacherAgent } = await login("teacher.risk", tRes.body.temporaryPassword);
+    const tPw = await riskTeacherAgent.post("/api/auth/change-password").set(CSRF).send({ currentPassword: tRes.body.temporaryPassword, newPassword: "TeacherPass1234!" });
+    assert.equal(tPw.status, 200);
+
+    const s1 = await adminAgent.post("/api/admin/users").set(CSRF).send({ name: "Risk Student", username: "risk.student", role: "student", classId: clsId });
+    const s2 = await adminAgent.post("/api/admin/users").set(CSRF).send({ name: "Steady Student", username: "steady.student", role: "student", classId: clsId });
+    assert.equal(s1.status, 201);
+    assert.equal(s2.status, 201);
+
+    const { agent: s1Agent } = await login("risk.student", s1.body.temporaryPassword);
+    const { agent: s2Agent } = await login("steady.student", s2.body.temporaryPassword);
+    for (const [a, pw] of [[s1Agent, s1.body.temporaryPassword], [s2Agent, s2.body.temporaryPassword]]) {
+      const ch = await a.post("/api/auth/change-password").set(CSRF).send({ currentPassword: pw, newPassword: "StudentPass1234!" });
+      assert.equal(ch.status, 200, JSON.stringify(ch.body));
+    }
+
+    // teacher creates questions in this class then 2 quizzes
+    const qA = await riskTeacherAgent.post("/api/teacher/questions").set(CSRF).send({ subjectId: mathsSubjectId, classId: clsId, questionText: "2+2=?", options: ["3","4","5","6"], correctIndex: 1, solution: "Add the two numbers to get 4." });
+    const qB = await riskTeacherAgent.post("/api/teacher/questions").set(CSRF).send({ subjectId: mathsSubjectId, classId: clsId, questionText: "3+3=?", options: ["5","6","7","8"], correctIndex: 1, solution: "Add the two numbers to get 6." });
+    assert.equal(qA.status, 201, JSON.stringify(qA.body));
+    assert.equal(qB.status, 201, JSON.stringify(qB.body));
+    const ewQIds = [qA.body.question.id, qB.body.question.id];
+
+    const q1 = await riskTeacherAgent.post("/api/teacher/quizzes").set(CSRF).send({ title: "EW Quiz 1", classId: clsId, subjectId: mathsSubjectId, minutes: 30, shuffleQuestions: false, isOpen: true, questionIds: ewQIds });
+    const q2 = await riskTeacherAgent.post("/api/teacher/quizzes").set(CSRF).send({ title: "EW Quiz 2", classId: clsId, subjectId: mathsSubjectId, minutes: 30, shuffleQuestions: false, isOpen: true, questionIds: ewQIds });
+    assert.equal(q1.status, 201, JSON.stringify(q1.body));
+    assert.equal(q2.status, 201, JSON.stringify(q2.body));
+
+    async function takeExam(agent, quizId, answers) {
+      const started = await agent.post(`/api/student/quizzes/${quizId}/start`).set(CSRF).send({ mode: "Exam" });
+      assert.ok([200, 201].includes(started.status), JSON.stringify(started.body));
+      const attemptId = started.body.attemptId;
+      for (const ans of answers) {
+        const r = await agent.post(`/api/student/attempts/${attemptId}/answer`).set(CSRF).send(ans);
+        assert.equal(r.status, 200);
+      }
+      const sub = await agent.post(`/api/student/attempts/${attemptId}/submit`).set(CSRF);
+      assert.ok([200, 201].includes(sub.status), JSON.stringify(sub.body));
+      return sub.body;
+    }
+
+    // Risk student: 50% then 0% (falling + below pass)
+    await takeExam(s1Agent, q1.body.quiz.id, [{ position: 0, chosenIndex: 1 }, { position: 1, chosenIndex: 2 }]);
+    await takeExam(s1Agent, q2.body.quiz.id, [{ position: 0, chosenIndex: 0 }, { position: 1, chosenIndex: 0 }]);
+    // Steady student: passes both
+    await takeExam(s2Agent, q1.body.quiz.id, [{ position: 0, chosenIndex: 1 }, { position: 1, chosenIndex: 1 }]);
+    await takeExam(s2Agent, q2.body.quiz.id, [{ position: 0, chosenIndex: 1 }, { position: 1, chosenIndex: 1 }]);
+
+    // Record attendance: risk student absent mostly
+    const s1Id = s1.body.user.id;
+    const s2Id = s2.body.user.id;
+    const att = await riskTeacherAgent.post("/api/early-warning/attendance").set(CSRF).send({
+      classId: clsId,
+      date: "2026-05-01",
+      records: [ { studentId: s1Id, status: "absent" }, { studentId: s2Id, status: "present" } ]
+    });
+    assert.equal(att.status, 200);
+
+    const report = await riskTeacherAgent.get(`/api/early-warning/report?classId=${clsId}`);
+    assert.equal(report.status, 200);
+    assert.equal(report.body.report.class.id, clsId);
+    const risk = report.body.report.students.find(s => s.studentId === s1Id);
+    const steady = report.body.report.students.find(s => s.studentId === s2Id);
+    assert.ok(risk.flags.some(f => f.code === "below_pass"));
+    assert.ok(risk.flags.some(f => f.code === "falling_trend"));
+    assert.ok(risk.flags.some(f => f.code === "low_attendance"));
+    assert.equal(steady.level, "on_track");
+
+    const me = await s1Agent.get("/api/student/early-warning");
+    assert.equal(me.status, 200);
+    assert.equal(me.body.student.studentId, s1Id);
+    assert.ok(me.body.student.flags.length >= 2);
+
+    // Role and class-scope guards.
+    const studentBlocked = await s1Agent.get("/api/early-warning/report");
+    assert.equal(studentBlocked.status, 403);
+    const outOfScope = await teacherAgent.get(`/api/early-warning/report?classId=${clsId}`);
+    assert.equal(outOfScope.status, 403);
+    const badRoster = await riskTeacherAgent.post("/api/early-warning/attendance").set(CSRF).send({
+      classId: clsId,
+      date: "2026-05-02",
+      records: [{ studentId: 999999, status: "absent" }]
+    });
+    assert.equal(badRoster.status, 400);
+
+    // Re-saving the same date updates in place rather than duplicating records.
+    const updatedAttendance = await riskTeacherAgent.post("/api/early-warning/attendance").set(CSRF).send({
+      classId: clsId,
+      date: "2026-05-01",
+      records: [{ studentId: s1Id, status: "present" }, { studentId: s2Id, status: "present" }]
+    });
+    assert.equal(updatedAttendance.status, 200);
+    const attendanceList = await riskTeacherAgent.get(`/api/early-warning/attendance?classId=${clsId}&date=2026-05-01`);
+    assert.equal(attendanceList.status, 200);
+    assert.equal(attendanceList.body.records.length, 2);
+    const refreshed = await riskTeacherAgent.get(`/api/early-warning/report?classId=${clsId}`);
+    const riskAfter = refreshed.body.report.students.find(s => s.studentId === s1Id);
+    assert.equal(riskAfter.attendancePct, 100);
+    assert.ok(!riskAfter.flags.some(f => f.code === "low_attendance"));
+  });
   await t.test("weak passwords are rejected", async () => {
     const response = await studentAgent
       .post("/api/auth/change-password")

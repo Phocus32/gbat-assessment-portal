@@ -350,7 +350,10 @@ const settingsSchema = z.object({
   maxAttempts: z.coerce.number().int().min(0).max(50),
   requireApproval: z.boolean(),
   showSolutions: z.boolean(),
-  allowRetakes: z.boolean()
+  allowRetakes: z.boolean(),
+  atRiskDropPoints: z.coerce.number().int().min(1).max(100).default(10),
+  atRiskMinAssessments: z.coerce.number().int().min(2).max(10).default(2),
+  atRiskAttendancePercent: z.coerce.number().int().min(1).max(100).default(75)
 }).refine(value => value.minQuizMinutes <= value.maxQuizMinutes, {
   message: "The minimum duration cannot exceed the maximum duration.",
   path: ["minQuizMinutes"]

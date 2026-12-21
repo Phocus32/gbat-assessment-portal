@@ -20,6 +20,7 @@ const NAV_ITEMS = {
     ["classes", "Classes"],
     ["users", "Users"],
     ["leaderboard", "Leaderboard"],
+    ["early-warning", "At-risk"],
     ["materials", "Materials"],
     ["quizzes", "Quizzes"],
     ["activity", "Activity"],
@@ -33,6 +34,7 @@ const NAV_ITEMS = {
     ["quizzes", "Quizzes"],
     ["students", "Students"],
     ["leaderboard", "Leaderboard"],
+    ["early-warning", "At-risk"],
     ["materials", "Materials"],
     ["results", "Results"],
     ["submissions", "Submissions"],
@@ -42,6 +44,7 @@ const NAV_ITEMS = {
   ],
   student: [
     ["dashboard", "Dashboard"],
+    ["progress-report", "My progress"],
     ["brain", "Brain Sprint"],
     ["word", "Word Quest"],
     ["leaderboard", "Leaderboard"],
@@ -139,7 +142,14 @@ const state = {
   lastSubmissionId: null,
   badgeFilter: "all",
   userSearch: { q: "", classId: "", results: null },
-  classSearch: { q: "", results: null }
+  classSearch: { q: "", results: null },
+  earlyWarning: null,
+  earlyWarningClassId: null,
+  earlyWarningClasses: [],
+  earlyWarningAttendanceClassId: null,
+  earlyWarningAttendanceDate: null,
+  earlyWarningAttendance: {},
+  studentEarlyWarning: null
 };
 
 let confettiTimer = null;
@@ -1273,6 +1283,14 @@ function showLogin(message = "") {
   state.results = null;
   state.resultsQuizId = null;
   state.importCredentials = [];
+  state.earlyWarning = null;
+  state.earlyWarningClassId = null;
+  state.earlyWarningClasses = [];
+  state.earlyWarningAttendanceClassId = null;
+  state.earlyWarningAttendanceDate = null;
+  state.earlyWarningAttendance = {};
+  state.studentEarlyWarning = null;
+  state.progress = null;
   document.title = "Sign in · Learners Connect";
   renderLogin();
 }
@@ -1540,6 +1558,20 @@ async function navTo(view) {
       toast(error.message, "error");
     }
   }
+  if (view === "early-warning") {
+    try {
+      await loadEarlyWarning();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+  if (view === "progress-report") {
+    try {
+      await Promise.all([loadProgress(), loadStudentEarlyWarning()]);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
   if (view === "rewards") {
     try {
       await loadProgress();
@@ -1700,6 +1732,7 @@ function renderAdminView() {
   if (state.view === "questions") return renderQuestionBank();
   if (state.view === "classes") return renderAdminClasses();
   if (state.view === "leaderboard") return renderLeaderboard();
+  if (state.view === "early-warning") return renderEarlyWarning();
   if (state.view === "materials") return renderMaterials();
   if (state.view === "users") return renderAdminUsers();
   if (state.view === "quizzes") return renderAdminQuizzes();
@@ -2090,6 +2123,30 @@ function renderAdminSettings() {
           </div>
         </section>
         <section class="panel">
+          <div class="panel-head"><h2 class="panel-title">Early-warning thresholds</h2></div>
+          <div class="panel-body form-grid two">
+            <div class="field">
+              <label for="at-risk-drop">Falling-score drop (points)</label>
+              <input id="at-risk-drop" name="atRiskDropPoints" type="number" min="1" max="100" value="${esc(s.atRiskDropPoints ?? 10)}" required>
+              <p class="form-note">Flag a student when the latest score falls by at least this many points.</p>
+            </div>
+            <div class="field">
+              <label for="at-risk-min">Minimum assessments for trend</label>
+              <input id="at-risk-min" name="atRiskMinAssessments" type="number" min="2" max="10" value="${esc(s.atRiskMinAssessments ?? 2)}" required>
+              <p class="form-note">How many submissions are needed before a falling-trend flag can appear.</p>
+            </div>
+            <div class="field">
+              <label for="at-risk-att">Attendance threshold (%)</label>
+              <input id="at-risk-att" name="atRiskAttendancePercent" type="number" min="1" max="100" value="${esc(s.atRiskAttendancePercent ?? 75)}" required>
+              <p class="form-note">Flag when recorded attendance falls below this percentage.</p>
+            </div>
+            <div class="field">
+              <span class="label">Pass mark rule</span>
+              <p class="form-note">The existing pass mark is also used as the "below pass mark" early-warning rule.</p>
+            </div>
+          </div>
+        </section>
+        <section class="panel">
           <div class="panel-head"><h2 class="panel-title">Publishing and students</h2></div>
           <div class="panel-body stack">
             ${rule("requireApproval", "Require approval before students see a quiz", s.requireApproval, "New teacher quizzes stay hidden until you approve them.")}
@@ -2121,6 +2178,7 @@ function renderTeacherView() {
   if (state.view === "quizzes") return renderTeacherQuizzes();
   if (state.view === "students") return renderTeacherStudents();
   if (state.view === "leaderboard") return renderLeaderboard();
+  if (state.view === "early-warning") return renderEarlyWarning();
   if (state.view === "materials") return renderMaterials();
   if (state.view === "results") return renderTeacherResults();
   if (state.view === "submissions") return renderTeacherSubmissions();
@@ -3062,6 +3120,7 @@ async function loadDiscussion() {
 /* Student */
 
 function renderStudentView() {
+  if (state.view === "progress-report") return renderStudentProgressReport();
   if (state.view === "brain") return renderBrainSprint();
   if (state.view === "word") return renderWordQuest();
   if (state.view === "leaderboard") return renderLeaderboard();
@@ -3358,6 +3417,151 @@ function renderStudentRewards() {
     <p class="form-note">XP rewards every attempt you submit. Your leaderboard points are separate — they use your best result per quiz.</p>`;
 }
 
+
+async function loadEarlyWarning() {
+  if (!state.user || (state.user.role !== "admin" && state.user.role !== "teacher")) return null;
+  const query = state.earlyWarningClassId ? '?classId=' + encodeURIComponent(state.earlyWarningClassId) : '';
+  const result = await api('/early-warning/report' + query);
+  state.earlyWarning = result.report;
+  state.earlyWarningClasses = result.classes || [];
+  if (!state.earlyWarningClassId && state.earlyWarning && state.earlyWarning.class) {
+    state.earlyWarningClassId = state.earlyWarning.class.id;
+  }
+  const cls = state.earlyWarning && state.earlyWarning.class;
+  if (cls) {
+    if (Number(state.earlyWarningAttendanceClassId) !== Number(cls.id)) {
+      state.earlyWarningAttendanceClassId = cls.id;
+      state.earlyWarningAttendanceDate = new Date().toISOString().slice(0, 10);
+    }
+    const date = state.earlyWarningAttendanceDate || new Date().toISOString().slice(0, 10);
+    await loadAttendanceForDate(cls.id, date);
+  }
+  return result;
+}
+
+async function loadAttendanceForDate(classId, date) {
+  if (!classId || !date) return {};
+  const query = '?classId=' + encodeURIComponent(classId) + '&date=' + encodeURIComponent(date);
+  const result = await api('/early-warning/attendance' + query);
+  const map = {};
+  for (const rec of result.records || []) {
+    map[Number(rec.student_id)] = rec.status;
+  }
+  state.earlyWarningAttendanceDate = date;
+  state.earlyWarningAttendance = map;
+  return map;
+}
+
+async function loadStudentEarlyWarning() {
+  if (!state.user || state.user.role !== 'student') return null;
+  state.studentEarlyWarning = await api('/student/early-warning');
+  return state.studentEarlyWarning;
+}
+
+function riskBadge(level) {
+  if (level === 'high') return badge('High risk', 'danger');
+  if (level === 'medium') return badge('Needs support', 'warn');
+  if (level === 'on_track') return badge('On track', 'ok');
+  return badge('No data yet', 'neutral');
+}
+
+function trendLabel(trend) {
+  if (trend === 'up') return 'Improving';
+  if (trend === 'down') return 'Falling';
+  if (trend === 'flat') return 'Steady';
+  return 'No trend yet';
+}
+
+function renderEarlyWarning() {
+  const data = state.earlyWarning;
+  const classes = state.earlyWarningClasses || [];
+  if (!data) {
+    return pageHead('Early warning', 'At-risk students', 'Rule-based flags help teachers notice struggling learners early.')
+      + '<section class="panel"><div class="panel-body">' + emptyState('Loading report', 'Fetching class performance signals.') + '</div></section>';
+  }
+  if (!data.class) {
+    return pageHead('Early warning', 'At-risk students', 'Rule-based flags help teachers notice struggling learners early.')
+      + emptyState('No classes available', 'A class must exist and be in your scope before an early-warning report can be shown.');
+  }
+  const t = data.thresholds || {};
+  const classPicker = classes.length ? '<label class="lb-picker"><span class="sr-only">Choose a class</span><select data-early-warning-class>' + classes.map(c => '<option value="' + esc(c.id) + '" ' + (Number(c.id) === Number(data.class.id) ? 'selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>' : '';
+  const rows = data.students || [];
+  const flagged = rows.filter(r => (r.flags || []).length > 0);
+  return pageHead('Early warning', 'At-risk students', 'Explainable rule-based flags for ' + data.class.name + '. Flags use the pass mark, score trend and attendance thresholds set by admin.', classPicker + '<button type="button" class="btn" data-action="refresh-early-warning">Refresh</button>')
+    + '<div class="stat-grid">'
+    + statCard('Students', data.summary.total)
+    + statCard('Flagged', data.summary.flagged, 'Needs attention')
+    + statCard('High risk', data.summary.high, 'Below pass / multiple flags')
+    + statCard('Needs support', data.summary.medium, 'One warning signal')
+    + statCard('On track', data.summary.onTrack)
+    + statCard('No data', data.summary.noData, 'No submissions yet')
+    + '</div>'
+    + '<section class="panel mt-1"><div class="panel-head"><div><h2 class="panel-title">How flags are calculated</h2><span class="cell-sub">Transparent rules, not a black box.</span></div></div><div class="panel-body"><div class="notice-grid">'
+    + '<div class="notice"><strong>Below pass mark</strong><p class="small mt-025">Latest score is below ' + esc(t.passMark) + '%.</p></div>'
+    + '<div class="notice warn"><strong>Falling trend</strong><p class="small mt-025">Latest score dropped by ' + esc(t.dropPoints) + '+ points after at least ' + esc(t.minAssessments) + ' assessments.</p></div>'
+    + '<div class="notice"><strong>Low attendance</strong><p class="small mt-025">Attendance below ' + esc(t.attendancePercent) + '% when attendance records exist.</p></div>'
+    + '</div></div></section>'
+    + '<div class="grid-2 mt-1">'
+    + '<section class="panel"><div class="panel-head"><h2 class="panel-title">Flagged students</h2>' + badge(String(flagged.length), flagged.length ? 'warn' : 'ok') + '</div>'
+    + (flagged.length ? '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Risk</th><th>Latest</th><th>Trend</th><th>Attendance</th><th>Why flagged</th></tr></thead><tbody>'
+      + flagged.map(r => '<tr><td><strong>' + esc(r.name) + '</strong><span class="cell-sub">' + esc(r.username) + '</span></td><td>' + riskBadge(r.level) + '</td><td>' + (r.latestPct === null ? '<span class="muted">?</span>' : '<strong>' + esc(r.latestPct) + '%</strong><span class="cell-sub">avg ' + esc(r.averagePct ?? '?') + '%</span>') + '</td><td>' + esc(trendLabel(r.trend)) + (r.previousPct !== null && r.latestPct !== null ? '<span class="cell-sub">' + esc(r.previousPct) + '% -> ' + esc(r.latestPct) + '%</span>' : '') + '</td><td>' + (r.attendancePct === null ? '<span class="muted small">Not recorded</span>' : esc(r.attendancePct) + '%<span class="cell-sub">' + esc(r.attendanceRecords) + ' record(s)</span>') + '</td><td>' + (r.flags.map(f => '<div class="small"><strong>' + esc(f.label) + ':</strong> ' + esc(f.reason) + '</div>').join('')) + '</td></tr>').join('')
+      + '</tbody></table></div>' : '<div class="panel-body">' + emptyState('No flagged students', 'No student currently meets the early-warning rules for this class.') + '</div>')
+    + '</section>'
+    + '<section class="panel"><div class="panel-head"><h2 class="panel-title">All students</h2>' + badge(String(rows.length)) + '</div>'
+    + (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Student</th><th>Status</th><th>Latest</th><th>Best</th><th>Attempts</th></tr></thead><tbody>'
+      + rows.map(r => '<tr><td><strong>' + esc(r.name) + '</strong></td><td>' + riskBadge(r.level) + '</td><td>' + (r.latestPct === null ? '?' : esc(r.latestPct) + '%') + '</td><td>' + (r.bestPct === null ? '?' : esc(r.bestPct) + '%') + '</td><td>' + esc(r.attempts) + '</td></tr>').join('')
+      + '</tbody></table></div>' : '<div class="panel-body">' + emptyState('No students found', 'Students assigned to this class will appear here.') + '</div>')
+    + '</section>'
+    + '</div>'
+    + renderAttendanceRecorder(data);
+}
+
+function renderAttendanceRecorder(report) {
+  if (!report || !report.class) return '';
+  const students = (report.students || []);
+  const date = state.earlyWarningAttendanceDate || new Date().toISOString().slice(0,10);
+  const existing = state.earlyWarningAttendance || {};
+  const statusOptions = ["present", "absent", "late", "excused"];
+  const statusLabels = { present: "Present", absent: "Absent", late: "Late", excused: "Excused" };
+  return '<section class="panel mt-1"><div class="panel-head"><div><h2 class="panel-title">Record attendance</h2><span class="cell-sub">Attendance feeds the low-attendance rule. Use Present, Absent, Late or Excused.</span></div></div><div class="panel-body">'
+    + '<form class="form" data-form="save-attendance" data-class-id="' + esc(report.class.id) + '">'
+    + '<div class="field" style="max-width:220px"><label for="attendance-date">Date</label><input id="attendance-date" name="date" type="date" value="' + esc(date) + '" required></div>'
+    + (students.length ? '<div class="table-wrap mt-1"><table><thead><tr><th>Student</th><th>Status</th></tr></thead><tbody>' + students.map(s => {
+        const current = existing[Number(s.studentId)] || "present";
+        const options = statusOptions.map(status => '<option value="' + status + '"' + (status === current ? ' selected' : '') + '>' + statusLabels[status] + '</option>').join('');
+        return '<tr><td><strong>' + esc(s.name) + '</strong></td><td><select name="attendance-' + esc(s.studentId) + '">' + options + '</select></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="muted small mt-1">No students in this class.</p>')
+    + '<p class="form-error mt-1" data-form-error role="alert"></p>'
+    + '<div class="mt-05"><button type="submit" class="btn btn-primary" ' + (students.length ? '' : 'disabled') + '>Save attendance</button></div>'
+    + '</form></div></section>';
+}
+
+function renderStudentProgressReport() {
+  const p = state.progress;
+  const ew = state.studentEarlyWarning;
+  const me = ew && ew.student;
+  const t = (ew && ew.thresholds) || {};
+  const recent = (me && me.recent) || [];
+  const flags = (me && me.flags) || [];
+  return pageHead('My progress', 'My progress report', 'See how you are doing and what to improve next. This uses simple, clear rules.')
+    + '<div class="stat-grid">'
+    + statCard('Latest score', me && me.latestPct !== null ? me.latestPct + '%' : '?', 'Most recent submission')
+    + statCard('Average score', me && me.averagePct !== null ? me.averagePct + '%' : '?', 'Across submitted quizzes')
+    + statCard('Best score', me && me.bestPct !== null ? me.bestPct + '%' : '?')
+    + statCard('Attendance', me && me.attendancePct !== null ? me.attendancePct + '%' : 'Not recorded', me && me.attendancePct !== null ? (me.attendanceRecords + ' record(s)') : 'Ask your teacher to record attendance')
+    + '</div>'
+    + '<div class="grid-2 mt-1">'
+    + '<section class="panel"><div class="panel-head"><h2 class="panel-title">My learning status</h2>' + (me ? riskBadge(me.level) : badge('No data yet','neutral')) + '</div><div class="panel-body stack">'
+    + (me && me.latestPct === null ? '<div class="notice">You have not submitted a quiz yet. Your progress will appear after your first attempt.</div>' : '')
+    + (flags.length ? flags.map(f => '<div class="notice ' + (f.tone === 'danger' ? 'warn' : '') + '"><strong>' + esc(f.label) + '</strong><p class="small mt-025">' + esc(f.reason) + '</p></div>').join('') : '<div class="notice"><strong>You are on track.</strong><p class="small mt-025">No early-warning flags right now. Keep practising and aim above the pass mark.</p></div>')
+    + '<div class="small muted">Rules used: pass mark ' + esc(t.passMark ?? (state.data && state.data.settings && state.data.settings.passMark) ?? 50) + '%, falling trend drop ' + esc(t.dropPoints ?? 10) + ' points, attendance threshold ' + esc(t.attendancePercent ?? 75) + '%.</div>'
+    + '</div></section>'
+    + '<section class="panel"><div class="panel-head"><h2 class="panel-title">Recent quiz scores</h2></div><div class="panel-body">'
+    + (recent.length ? '<div class="table-wrap"><table><thead><tr><th>Quiz</th><th>Score</th><th>Date</th></tr></thead><tbody>' + recent.slice().reverse().map(r => '<tr><td>' + esc(r.quizTitle) + '</td><td><strong>' + esc(r.pct) + '%</strong><span class="cell-sub">' + esc(r.score) + '/' + esc(r.total) + '</span></td><td class="nowrap">' + esc(fmtDate(r.submittedAt)) + '</td></tr>').join('') + '</tbody></table></div>' : emptyState('No quiz history yet', 'When you submit quizzes, your scores will appear here.'))
+    + '</div></section>'
+    + '</div>'
+    + (p && p.level ? '<section class="panel mt-1"><div class="panel-head"><h2 class="panel-title">Learning journey</h2><span class="pill">Level ' + esc(p.level.number) + ' ? ' + esc(p.level.title) + '</span></div><div class="panel-body stack"><p class="small muted">XP and badges are rewards for effort. They do not replace your quiz scores.</p><div class="stat-grid">' + statCard('XP', p.level.xp) + statCard('Attempts', p.stats.attempts) + statCard('Quizzes taken', p.stats.quizzesTaken) + statCard('Passes', p.stats.passes) + '</div></div></section>' : '');
+}
 async function loadComplaints(filters = state.complaintFilters) {
   const query = new URLSearchParams();
   if (filters.q && filters.q.trim()) query.set("q", filters.q.trim());
@@ -5881,6 +6085,15 @@ async function runAction(button) {
         toast(error.message, "error");
       }
       return;
+    case "refresh-early-warning":
+      try {
+        await loadEarlyWarning();
+        render();
+        focusMainContent();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+      return;
     case "brain-start":
       await startBrainRound();
       return;
@@ -6632,6 +6845,25 @@ async function handleSubmit(form) {
     return;
   }
 
+  if (formType === "save-attendance") {
+    await runForm(form, async () => {
+      const data = new FormData(form);
+      const classId = Number(form.dataset.classId);
+      const date = String(data.get("date") || "");
+      const report = state.earlyWarning;
+      const students = (report && report.students) || [];
+      const records = students.map(student => ({
+        studentId: student.studentId,
+        status: String(data.get("attendance-" + student.studentId) || "present")
+      }));
+      const result = await api("/early-warning/attendance", { method: "POST", body: { classId, date, records } });
+      await loadEarlyWarning();
+      render();
+      toast(`Attendance saved for ${result.saved} student${result.saved === 1 ? "" : "s"}.`, "success");
+    });
+    return;
+  }
+
   if (formType === "reply-complaint") {
     await runForm(form, async () => {
       const data = new FormData(form);
@@ -6807,7 +7039,10 @@ async function handleSubmit(form) {
           maxAttempts: Number(data.get("maxAttempts")),
           requireApproval: data.has("requireApproval"),
           showSolutions: data.has("showSolutions"),
-          allowRetakes: data.has("allowRetakes")
+          allowRetakes: data.has("allowRetakes"),
+          atRiskDropPoints: Number(data.get("atRiskDropPoints")),
+          atRiskMinAssessments: Number(data.get("atRiskMinAssessments")),
+          atRiskAttendancePercent: Number(data.get("atRiskAttendancePercent"))
         }
       });
       await refresh();
@@ -7220,6 +7455,35 @@ document.addEventListener("change", async event => {
       await loadLeaderboard();
       render();
       focusAfterRender("[data-leaderboard-class]");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+    return;
+  }
+
+  const ewSelect = event.target.closest("[data-early-warning-class]");
+  if (ewSelect) {
+    state.earlyWarningClassId = Number(ewSelect.value) || null;
+    state.earlyWarningAttendanceClassId = null;
+    state.earlyWarningAttendanceDate = null;
+    try {
+      await loadEarlyWarning();
+      render();
+      focusAfterRender("[data-early-warning-class]");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+    return;
+  }
+
+  const attendanceDateInput = event.target.closest('form[data-form="save-attendance"] input[name="date"]');
+  if (attendanceDateInput) {
+    const form = attendanceDateInput.closest("form");
+    const classId = Number(form.dataset.classId);
+    try {
+      await loadAttendanceForDate(classId, attendanceDateInput.value);
+      render();
+      focusAfterRender('form[data-form="save-attendance"] input[name="date"]');
     } catch (error) {
       toast(error.message, "error");
     }

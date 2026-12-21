@@ -22,6 +22,7 @@ const { asyncHandler, parseOptions, toBoolean, logActivity } = require("../utils
 const { getSettings } = require("../settings");
 const { buildStudentProgress } = require("../progress");
 const { buildClassLeaderboard } = require("../leaderboard");
+const { buildClassEarlyWarning } = require("../early-warning");
 const { effectiveDeadline, quizWindow, whenText } = require("../quiz-window");
 const {
   idSchema,
@@ -284,6 +285,35 @@ router.get("/leaderboard", asyncHandler(async (req, res) => {
     : await getDocById("classes", classId);
 
   return res.json(await buildClassLeaderboard(cls, req.user.id, periodKey));
+}));
+
+// Early warning for the signed-in student (explainable, rule-based).
+router.get("/early-warning", asyncHandler(async (req, res) => {
+  const studentId = req.user.id;
+  const classId = req.user.class_id;
+  const hasClass = classId !== null && classId !== undefined;
+  const [submissions, classQuizzes, settings, attendanceRecords, cls] = await Promise.all([
+    listWhere("submissions", "student_id", studentId),
+    hasClass ? listWhere("quizzes", "class_id", classId) : Promise.resolve([]),
+    getSettings(),
+    hasClass ? listWhere("attendance", "class_id", Number(classId)) : Promise.resolve([]),
+    hasClass ? getDocById("classes", classId) : Promise.resolve(null)
+  ]);
+  const quizDocs = await getManyByIds("quizzes", [...new Set(submissions.map(s => Number(s.quiz_id)))]);
+  const report = buildClassEarlyWarning({
+    cls,
+    students: [{ id: studentId, name: req.user.name, username: req.user.username, class_id: classId, role: "student", active: true }],
+    submissions,
+    attendanceRecords: attendanceRecords.filter(r => Number(r.student_id) === Number(studentId)),
+    settings,
+    quizDocs
+  });
+  const me = report.students[0] || null;
+  return res.json({
+    class: report.class,
+    thresholds: report.thresholds,
+    student: me
+  });
 }));
 
 // Rewards progress (XP, levels, streaks and badges) derived from the

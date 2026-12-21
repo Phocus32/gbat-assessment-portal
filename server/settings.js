@@ -22,12 +22,16 @@ const STORAGE_KEYS = {
   maxAttempts: "max_attempts",
   requireApproval: "require_approval",
   showSolutions: "show_solutions",
-  allowRetakes: "allow_retakes"
+  allowRetakes: "allow_retakes",
+  atRiskDropPoints: "at_risk_drop_points",
+  atRiskMinAssessments: "at_risk_min_assessments",
+  atRiskAttendancePercent: "at_risk_attendance_percent"
 };
 
 const NUMERIC_KEYS = new Set([
   "defaultQuizMinutes", "minQuizMinutes", "maxQuizMinutes",
-  "minQuestions", "maxQuestions", "passMark", "maxAttempts"
+  "minQuestions", "maxQuestions", "passMark", "maxAttempts",
+  "atRiskDropPoints", "atRiskMinAssessments", "atRiskAttendancePercent"
 ]);
 
 const BOOLEAN_KEYS = new Set(["requireApproval", "showSolutions", "allowRetakes"]);
@@ -54,7 +58,11 @@ const DEFAULTS = {
   maxAttempts: 0,
   requireApproval: false,
   showSolutions: true,
-  allowRetakes: true
+  allowRetakes: true,
+  // Early-warning thresholds (rule-based, explainable). Score-below-pass uses passMark.
+  atRiskDropPoints: 10,
+  atRiskMinAssessments: 2,
+  atRiskAttendancePercent: 75
 };
 
 function coerce(key, value) {

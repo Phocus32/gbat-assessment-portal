@@ -22,6 +22,7 @@ const wordSearchRouter = require("./routes/word-search");
 const discussionRouter = require("./routes/discussion");
 const aiGuideRouter = require("./routes/ai-guide");
 const mobileRouter = require("./routes/mobile");
+const earlyWarningRouter = require("./routes/early-warning");
 const config = require("./config");
 const { authenticate, requireAnyRole, requireRole, requirePasswordChanged } = require("./security");
 
@@ -131,6 +132,9 @@ app.use("/api/word-search", authenticate, requirePasswordChanged, requireRole("s
 app.use("/api/discussion", authenticate, requirePasswordChanged, discussionRouter);
 app.use("/api/ai-guide", authenticate, requirePasswordChanged, aiGuideRouter);
 app.use("/api/mobile", authenticate, requirePasswordChanged, mobileRouter);
+// Early warning dashboard (rule-based). Staff manage/see class reports; students
+// see their own signals via /api/student/early-warning (mounted in student router).
+app.use("/api/early-warning", authenticate, requirePasswordChanged, requireAnyRole("admin", "teacher"), earlyWarningRouter);
 
 app.get(["/", "/index.html"], (req, res) => {
   res.type("html")
