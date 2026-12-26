@@ -5555,3 +5555,654 @@ body.has-pwa-banner .toasts {
     bottom: 9.5rem;
   }
 }
+
+/* ==========================================================================
+   Motion graphics layer
+   Shared keyframes and choreography for auth, shell, cards, tables and data
+   visualisations. Every animation uses transform/opacity or low-cost paint
+   properties and honours prefers-reduced-motion (see base stylesheet).
+   ========================================================================== */
+
+@keyframes motion-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes motion-drift-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6vw, 4vh, 0) scale(1.12); }
+  100% { transform: translate3d(-3vw, 7vh, 0) scale(0.96); }
+}
+
+@keyframes motion-drift-b {
+  0% { transform: translate3d(0, 0, 0) scale(1.05); }
+  50% { transform: translate3d(-5vw, -5vh, 0) scale(0.94); }
+  100% { transform: translate3d(4vw, -8vh, 0) scale(1.1); }
+}
+
+@keyframes motion-drift-c {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-4vw, 6vh, 0) scale(1.16); }
+  100% { transform: translate3d(5vw, -3vh, 0) scale(0.92); }
+}
+
+@keyframes motion-grid-pan {
+  to { background-position: 3.5rem 3.5rem, 3.5rem 3.5rem; }
+}
+
+@keyframes motion-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes motion-spin-reverse {
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes motion-spark {
+  0%, 100% { opacity: 0.15; transform: translate3d(0, 0, 0) scale(0.85); }
+  50% { opacity: 0.85; transform: translate3d(0, -1rem, 0) scale(1.15); }
+}
+
+@keyframes motion-text-shimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes motion-ping {
+  0% { box-shadow: 0 0 0 0 rgba(231, 179, 74, 0.55); }
+  70% { box-shadow: 0 0 0 0.42rem rgba(231, 179, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(231, 179, 74, 0); }
+}
+
+@keyframes motion-underline {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+@keyframes motion-danger-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(165, 42, 31, 0); }
+  50% { box-shadow: 0 0 0 0.28rem rgba(165, 42, 31, 0.12); }
+}
+
+@keyframes motion-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.32rem); }
+}
+
+@keyframes motion-modal-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes motion-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes motion-toast-in {
+  from { opacity: 0; transform: translateY(0.75rem) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes motion-toast-life {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes motion-shimmer {
+  0% { transform: translateX(-110%); }
+  60%, 100% { transform: translateX(110%); }
+}
+
+@keyframes motion-button-flow {
+  to { background-position: 220% 0; }
+}
+
+@keyframes motion-route {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(360%); }
+}
+
+/* Shared stagger entrance */
+
+.motion-rise {
+  animation: motion-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--enter-delay, 0ms);
+}
+
+/* App ambient backdrop (persistent layer outside #app) */
+
+.app-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+body.is-app .app-ambient {
+  opacity: 1;
+}
+
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.6;
+  will-change: transform;
+}
+
+.ambient-orb.orb-one {
+  top: -14rem;
+  right: -10rem;
+  width: 38rem;
+  height: 38rem;
+  background: radial-gradient(circle, rgba(231, 179, 74, 0.2), transparent 65%);
+  animation: motion-drift-a 26s ease-in-out infinite alternate;
+}
+
+.ambient-orb.orb-two {
+  bottom: -18rem;
+  left: -12rem;
+  width: 42rem;
+  height: 42rem;
+  background: radial-gradient(circle, rgba(15, 92, 69, 0.17), transparent 66%);
+  animation: motion-drift-b 32s ease-in-out infinite alternate;
+}
+
+.ambient-orb.orb-three {
+  top: 30%;
+  left: 44%;
+  width: 26rem;
+  height: 26rem;
+  background: radial-gradient(circle, rgba(36, 95, 196, 0.09), transparent 68%);
+  animation: motion-drift-c 22s ease-in-out infinite alternate;
+}
+
+.app-frame,
+.runner-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* Route-transition progress bar */
+
+.route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+body.is-navigating .route-progress {
+  opacity: 1;
+}
+
+.route-progress span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent), #7fe0b2, var(--accent), transparent);
+  animation: motion-route 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Authentication stage */
+
+.auth-glow {
+  will-change: transform;
+}
+
+.auth-glow.glow-one {
+  animation: motion-drift-a 19s ease-in-out infinite alternate;
+}
+
+.auth-glow.glow-two {
+  animation: motion-drift-b 24s ease-in-out infinite alternate;
+}
+
+.auth-glow.glow-three {
+  animation: motion-drift-c 14s ease-in-out infinite alternate;
+}
+
+.auth-grid {
+  animation: motion-grid-pan 20s linear infinite;
+}
+
+.auth-orbit {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+
+.auth-orbit::before {
+  content: "";
+  position: absolute;
+  top: -0.3rem;
+  left: 50%;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-left: -0.3rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3cf, #e7b34a 60%, #b98717);
+  box-shadow: 0 0 1rem rgba(231, 179, 74, 0.8);
+}
+
+.auth-orbit.orbit-one {
+  top: -9rem;
+  right: -7rem;
+  width: 26rem;
+  height: 26rem;
+  animation: motion-spin 46s linear infinite;
+}
+
+.auth-orbit.orbit-two {
+  left: -11rem;
+  bottom: -15rem;
+  width: 34rem;
+  height: 34rem;
+  border-style: solid;
+  border-color: rgba(127, 224, 178, 0.14);
+  animation: motion-spin-reverse 64s linear infinite;
+}
+
+.auth-orbit.orbit-two::before {
+  background: radial-gradient(circle at 35% 30%, #d9fff0, #7fe0b2 60%, #2e8f6b);
+  box-shadow: 0 0 1rem rgba(127, 224, 178, 0.7);
+}
+
+.auth-spark {
+  position: absolute;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0.9rem rgba(255, 255, 255, 0.55);
+  opacity: 0.4;
+  animation: motion-spark 7s ease-in-out infinite;
+}
+
+.auth-spark.spark-one {
+  top: 18%;
+  left: 11%;
+  animation-delay: -1s;
+}
+
+.auth-spark.spark-two {
+  top: 68%;
+  right: 13%;
+  animation-delay: -3.5s;
+  animation-duration: 9s;
+}
+
+.auth-spark.spark-three {
+  top: 34%;
+  right: 31%;
+  animation-delay: -5s;
+  animation-duration: 8s;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .auth-hero h1 span {
+    background-image: linear-gradient(90deg, #f7d98d, #fff6dd, #e7b34a, #fff6dd, #f7d98d);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    animation: motion-text-shimmer 8s linear infinite;
+  }
+}
+
+.feature-list li {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, border-color 0.25s ease;
+}
+
+.feature-list li:hover {
+  transform: translateX(0.35rem);
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.feature-icon {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.feature-list li:hover .feature-icon {
+  transform: rotate(-6deg) scale(1.08);
+}
+
+.auth-card .field input {
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-card .field input:focus-visible {
+  box-shadow: 0 0 0 4px rgba(15, 92, 69, 0.12);
+}
+
+.field input,
+.field select,
+.field textarea {
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  box-shadow: 0 0 0 4px rgba(15, 92, 69, 0.1);
+}
+
+/* Page heading accents */
+
+.page-head .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.page-head .eyebrow::before {
+  content: "";
+  width: 0.46rem;
+  height: 0.46rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: motion-ping 2.4s ease-out infinite;
+}
+
+.page-head .page-title {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 0.3rem;
+}
+
+.page-head .page-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 2.6rem;
+  height: 0.2rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand), var(--accent));
+  transform-origin: left center;
+  animation: motion-underline 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Interactive controls */
+
+.btn {
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(20, 35, 29, 0.1);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: none;
+}
+
+.btn:disabled:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-image: linear-gradient(120deg, var(--brand-strong) 0%, #16795c 30%, var(--brand) 55%, #16795c 80%, var(--brand-strong) 100%);
+  background-size: 220% 100%;
+  animation: motion-button-flow 2.2s linear infinite;
+}
+
+.student-hero .btn-primary:hover:not(:disabled) {
+  background-image: none;
+  background-color: #ffffff;
+  animation: none;
+}
+
+.nav-btn {
+  transition: color 0.18s ease, background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.nav-btn:hover {
+  transform: translateY(-1px);
+}
+
+.nav-btn.active {
+  background: linear-gradient(120deg, var(--brand), #15765a);
+  box-shadow: 0 6px 14px rgba(15, 92, 69, 0.22);
+}
+
+.hud-chip:active {
+  transform: scale(0.96);
+}
+
+/* Cards: lift, spotlight and hover sheen */
+
+:is(.panel, .stat-card, .quiz-card, .podium-card, .quest-tile, .level-card, .material-card) {
+  position: relative;
+}
+
+:is(.stat-card, .podium-card, .level-card, .material-card, .quest-tile) {
+  overflow: hidden;
+}
+
+:is(.panel, .stat-card, .quiz-card, .podium-card, .quest-tile, .level-card, .material-card)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(15, 92, 69, 0.085), transparent 68%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+:is(.panel, .stat-card, .quiz-card, .podium-card, .quest-tile, .level-card, .material-card):hover::after {
+  opacity: 1;
+}
+
+.panel {
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.panel:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 16px 38px rgba(20, 35, 29, 0.09);
+}
+
+.stat-card,
+.material-card,
+.podium-card,
+.level-card {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.stat-card:hover,
+.material-card:hover,
+.level-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+.podium-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow);
+}
+
+.quiz-card {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.quiz-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 42px rgba(20, 35, 29, 0.14);
+}
+
+.stat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.notice {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+.notice:hover {
+  transform: translateX(3px);
+}
+
+.badge-danger {
+  animation: motion-danger-pulse 2.6s ease-in-out infinite;
+}
+
+.empty-mark {
+  animation: motion-bob 4.5s ease-in-out infinite;
+}
+
+/* Tables */
+
+tbody tr {
+  transition: background 0.18s ease;
+}
+
+tbody tr:hover {
+  background: rgba(15, 92, 69, 0.06);
+}
+
+/* Dialog and toast motion */
+
+.modal[open] .modal-content {
+  animation: motion-modal-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal[open]::backdrop {
+  animation: motion-fade-in 0.25s ease both;
+}
+
+.toast {
+  position: relative;
+  overflow: hidden;
+  animation: motion-toast-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.22;
+  transform-origin: left center;
+  animation: motion-toast-life 4.5s linear forwards;
+}
+
+/* Progress bars and scroll indicator */
+
+.scroll-progress span {
+  background: linear-gradient(90deg, var(--brand), #2e9f78, var(--accent), var(--brand));
+  box-shadow: 0 0 10px rgba(231, 179, 74, 0.45);
+}
+
+.progress-track span,
+.hud-track span,
+.podium-bar span,
+.quiz-score-bar span,
+.xp-track span {
+  position: relative;
+  overflow: hidden;
+}
+
+.progress-track span::after,
+.hud-track span::after,
+.podium-bar span::after,
+.quiz-score-bar span::after,
+.xp-track span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.5) 50%, transparent 75%);
+  transform: translateX(-110%);
+  animation: motion-shimmer 2.8s ease-in-out infinite;
+}
+
+.hero-orb.one {
+  animation-duration: 6.5s;
+}
+
+.hero-orb.two {
+  animation-duration: 8s;
+}
+
+.hero-orb.three {
+  animation-duration: 5.2s;
+}
+
+/* Low-power and small-screen tuning */
+
+@media (max-width: 760px) {
+  .auth-orbit,
+  .auth-spark {
+    display: none;
+  }
+
+  .auth-glow.glow-one,
+  .auth-glow.glow-two,
+  .auth-glow.glow-three {
+    animation: none;
+  }
+
+  .ambient-orb {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+@media (max-width: 620px) {
+  .app-ambient .ambient-orb {
+    display: none;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    animation: none;
+  }
+
+  .badge-danger,
+  .empty-mark {
+    animation: none;
+  }
+
+  .progress-track span::after,
+  .hud-track span::after,
+  .podium-bar span::after,
+  .quiz-score-bar span::after,
+  .xp-track span::after {
+    display: none;
+  }
+
+  .stat-card:hover,
+  .material-card:hover,
+  .podium-card:hover,
+  .level-card:hover {
+    transform: none;
+  }
+}

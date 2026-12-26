@@ -2,19 +2,19 @@
  * Caches only the public application shell and static assets. API responses,
  * user records, quiz content, results and submissions are never cached.
  */
-const VERSION = "lc-shell-v41";
+const VERSION = "lc-shell-v42";
 const SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=41",
-  "/app.js?v=41",
-  "/pwa.js?v=41",
-  "/mobile-bridge.js?v=41",
+  "/styles.css?v=42",
+  "/app.js?v=42",
+  "/pwa.js?v=42",
+  "/mobile-bridge.js?v=42",
   "/manifest.webmanifest",
-  "/logo-mark.svg?v=41",
-  "/favicon.svg?v=41",
-  "/login-hero.jpg?v=41",
-  "/dashboard-hero.jpg?v=41",
+  "/logo-mark.svg?v=42",
+  "/favicon.svg?v=42",
+  "/login-hero.jpg?v=42",
+  "/dashboard-hero.jpg?v=42",
   "/offline.html"
 ];
 

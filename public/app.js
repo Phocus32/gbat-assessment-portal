@@ -864,6 +864,76 @@ function observeReveals(root) {
   targets.forEach(node => revealObserver.observe(node));
 }
 
+/** Motion orchestration: page transitions, staggered groups and view-aware replays. */
+let motionViewKey = null;
+const SPOTLIGHT_SELECTOR = ".panel, .stat-card, .quiz-card, .podium-card, .quest-tile, .level-card, .material-card";
+
+function addStaggerMotion(nodes, { step = 45, maxDelay = 340, baseDelay = 0 } = {}) {
+  if (prefersReducedMotion()) return;
+  [...nodes].forEach((node, index) => {
+    if (!node || node.hasAttribute("data-reveal")) return;
+    node.style.setProperty("--enter-delay", `${Math.min(baseDelay + index * step, maxDelay)}ms`);
+    node.classList.remove("motion-rise");
+    void node.offsetWidth;
+    node.classList.add("motion-rise");
+    const clear = () => {
+      node.classList.remove("motion-rise");
+      node.style.removeProperty("--enter-delay");
+    };
+    node.addEventListener("animationend", clear, { once: true });
+    setTimeout(clear, 1600);
+  });
+}
+
+function staggerMotion(root) {
+  if (!root || prefersReducedMotion()) return;
+  addStaggerMotion(
+    root.querySelectorAll(
+      ".stat-grid > *, .quest-grid > *, .notice-grid > *, .grid-3 > *, .material-grid > *, " +
+      ".submission-groups > *, .class-submission-groups > *, .badge-grid > *, .podium > :not([data-reveal])"
+    ),
+    { step: 45, maxDelay: 360 }
+  );
+  addStaggerMotion([...root.querySelectorAll("tbody tr")].slice(0, 14), {
+    step: 32,
+    maxDelay: 280,
+    baseDelay: 80
+  });
+}
+
+function runMotion(root, key, options = {}) {
+  if (!root) return;
+  const changed = options.force === true || key !== motionViewKey;
+  motionViewKey = key;
+  animateRings(root);
+  animateScoreRings(root);
+  animateQuestBars(root);
+  observeReveals(root);
+  if (!changed) return;
+  animateEntrance(root);
+  staggerMotion(root);
+  animateStats(root);
+}
+
+function runAuthMotion(key) {
+  document.body.classList.remove("is-app");
+  const shell = appEl.querySelector(".auth-shell");
+  if (!shell) return;
+  const changed = key !== motionViewKey;
+  motionViewKey = key;
+  if (!changed) return;
+  addStaggerMotion(
+    shell.querySelectorAll(".auth-brand, .auth-hero > .eyebrow, .auth-hero h1, .auth-hero > p, .feature-list li"),
+    { step: 55, maxDelay: 400, baseDelay: 80 }
+  );
+  addStaggerMotion(shell.querySelectorAll(".auth-card > *"), {
+    step: 70,
+    maxDelay: 520,
+    baseDelay: 160
+  });
+  addStaggerMotion([shell.querySelector(".auth-credit")].filter(Boolean), { baseDelay: 360, maxDelay: 420 });
+}
+
 function animateAnswerFeedback(entry) {
   if (!entry || prefersReducedMotion()) return;
 
@@ -902,7 +972,10 @@ function openModal(html) {
   animateEntrance(modalContent);
   animateScoreRings(modalContent);
   animateRings(modalContent);
+  animateQuestBars(modalContent);
+  animateStats(modalContent);
   observeReveals(modalContent);
+  staggerMotion(modalContent);
 }
 
 async function api(path, options = {}) {
@@ -1310,6 +1383,11 @@ function authBackdropHtml() {
       <span class="auth-glow glow-two"></span>
       <span class="auth-glow glow-three"></span>
       <span class="auth-grid"></span>
+      <span class="auth-orbit orbit-one"></span>
+      <span class="auth-orbit orbit-two"></span>
+      <span class="auth-spark spark-one"></span>
+      <span class="auth-spark spark-two"></span>
+      <span class="auth-spark spark-three"></span>
     </div>`;
 }
 
@@ -1408,6 +1486,7 @@ function renderLogin() {
     const username = document.getElementById("login-username");
     if (username) username.focus({ preventScroll: true });
   });
+  runAuthMotion("login");
 }
 
 function renderPassword() {
@@ -1450,6 +1529,7 @@ function renderPassword() {
     const password = document.getElementById("current-password");
     if (password) password.focus({ preventScroll: true });
   });
+  runAuthMotion("password");
 }
 
 async function afterLogin(user) {
@@ -1526,6 +1606,7 @@ function render() {
 async function navTo(view) {
   state.screen = "app";
   state.view = view;
+  document.body.classList.add("is-navigating");
   if (view === "results") {
     state.results = null;
     state.resultsQuizId = null;
@@ -1597,6 +1678,7 @@ async function navTo(view) {
   } else {
     stopWordTimer();
   }
+  document.body.classList.remove("is-navigating");
   render();
   focusMainContent();
   scrollToTop();
@@ -1621,9 +1703,11 @@ function studentHud() {
 function renderShell() {
   const user = state.user;
   if (!state.data) {
+    document.body.classList.remove("is-app");
     appEl.innerHTML = `<div class="auth-main" id="main-content" tabindex="-1"><div class="auth-card"><h2>Loading portal…</h2></div></div>`;
     return;
   }
+  document.body.classList.add("is-app");
 
   const snapshot = focusSnapshot();
   const nav = (NAV_ITEMS[user.role] || []).map(([view, label]) => `
@@ -1667,13 +1751,7 @@ function renderShell() {
   updateQuestionSelectionUi();
 
   const page = appEl.querySelector(".page");
-  if (page) {
-    animateEntrance(page);
-    if (user.role === "student") animateStats(page);
-    animateRings(page);
-    animateQuestBars(page);
-    observeReveals(page);
-  }
+  if (page) runMotion(page, `${user.role}:${state.view}`);
   updateScrollUi();
   syncBrainTimer();
   syncWordTimer();
@@ -5252,7 +5330,11 @@ function renderAttempt() {
 
   const layout = appEl.querySelector(".runner-layout");
   const skipAnimation = snapshot && ["answer", "prev-question", "next-question", "goto-question"].includes(snapshot.action);
-  if (layout && !skipAnimation) animateEntrance(layout);
+  motionViewKey = "attempt";
+  if (layout && !skipAnimation) {
+    animateEntrance(layout);
+    staggerMotion(layout);
+  }
   restoreFocus(snapshot);
 }
 
@@ -7379,6 +7461,31 @@ function openReportDiscussion(id, target) {
 }
 
 /* Events */
+
+// Pointer spotlight follows the cursor across cards (skipped for touch and reduced motion).
+let spotlightCard = null;
+let spotlightFrame = null;
+let spotlightX = 0;
+let spotlightY = 0;
+document.addEventListener("pointermove", event => {
+  if (event.pointerType === "touch" || prefersReducedMotion()) return;
+  const target = event.target instanceof Element ? event.target.closest(SPOTLIGHT_SELECTOR) : null;
+  if (!target) {
+    spotlightCard = null;
+    return;
+  }
+  spotlightCard = target;
+  spotlightX = event.clientX;
+  spotlightY = event.clientY;
+  if (spotlightFrame !== null) return;
+  spotlightFrame = requestAnimationFrame(() => {
+    spotlightFrame = null;
+    if (!spotlightCard || !spotlightCard.isConnected) return;
+    const rect = spotlightCard.getBoundingClientRect();
+    spotlightCard.style.setProperty("--mx", `${spotlightX - rect.left}px`);
+    spotlightCard.style.setProperty("--my", `${spotlightY - rect.top}px`);
+  });
+}, { passive: true });
 
 document.addEventListener("click", async event => {
   addRipple(event);
